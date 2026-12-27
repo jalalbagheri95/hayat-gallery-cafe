@@ -29,4 +29,5 @@
 *.tsx text eol=lf
 
 # Project documentation is version-controlled but is not part of deployment exports.
+/docs export-ignore
 docs/** export-ignore
