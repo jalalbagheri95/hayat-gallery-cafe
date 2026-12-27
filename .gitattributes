@@ -1,0 +1,29 @@
+# Keep source files consistent across operating systems.
+* text=auto eol=lf
+
+# Binary media must never be normalized as text.
+*.avif binary -eol
+*.gif binary -eol
+*.ico binary -eol
+*.jpeg binary -eol
+*.jpg binary -eol
+*.mp3 binary -eol
+*.mp4 binary -eol
+*.pdf binary -eol
+*.png binary -eol
+*.svg text eol=lf
+*.webm binary -eol
+*.webp binary -eol
+*.woff binary -eol
+*.woff2 binary -eol
+*.zip binary -eol
+
+# SQL and common source formats are text with LF endings.
+*.css text eol=lf
+*.html text eol=lf
+*.js text eol=lf
+*.json text eol=lf
+*.md text eol=lf
+*.sql text eol=lf
+*.ts text eol=lf
+*.tsx text eol=lf
