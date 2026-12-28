@@ -11,6 +11,8 @@ use Hayat\Core\Http\Request;
 use Hayat\Core\Http\Response;
 use Hayat\Core\Http\Router;
 use Hayat\Core\Security\SessionManager;
+use Hayat\Core\Support\Uuid;
+use Hayat\Modules\Menu\Application\MenuInputValidator;
 
 $config = require dirname(__DIR__) . '/app/bootstrap.php';
 
@@ -76,6 +78,8 @@ $migration = require dirname(__DIR__) . '/database/migrations/20261228000100_cre
 $assertTrue($migration instanceof MigrationInterface, 'Initial migration should implement the migration contract');
 $authMigration = require dirname(__DIR__) . '/database/migrations/20261228000200_create_admin_auth_tables.php';
 $assertTrue($authMigration instanceof MigrationInterface, 'Auth migration should implement the migration contract');
+$menuMigration = require dirname(__DIR__) . '/database/migrations/20261228000300_create_menu_draft_tables.php';
+$assertTrue($menuMigration instanceof MigrationInterface, 'Menu migration should implement the migration contract');
 
 $sessionConfig = new Config([
     'app' => ['environment' => 'development'],
@@ -134,5 +138,84 @@ $unauthenticated = $authKernel->handle(new Request('GET', '/api/v1/auth/me'));
 $assertSame(401, $unauthenticated->status, 'Admin identity endpoint should reject anonymous sessions');
 $csrfRejected = $authKernel->handle(new Request('POST', '/api/v1/auth/logout'));
 $assertSame(403, $csrfRejected->status, 'Logout should reject a request without a CSRF token');
+$adminDraft = $authKernel->handle(new Request('GET', '/api/v1/admin/draft'));
+$assertSame(401, $adminDraft->status, 'Draft API should reject anonymous users');
+$adminWrite = $authKernel->handle(new Request('POST', '/api/v1/admin/categories', ['content-type' => 'application/json'], [], ['name_fa' => 'دسته']));
+$assertSame(401, $adminWrite->status, 'Draft writes should reject anonymous users before database access');
+$publicMenuUnavailable = $authKernel->handle(new Request('GET', '/api/v1/menu'));
+$assertSame(503, $publicMenuUnavailable->status, 'Public menu API should report unavailable database as 503');
+
+$validator = new MenuInputValidator();
+$category = $validator->category(['name_fa' => 'قهوه', 'name_en' => 'Coffee', 'sort_order' => 2, 'is_active' => true]);
+$assertSame('قهوه', $category['name_fa'], 'Category validator should preserve Persian text');
+$assertSame(2, $category['sort_order'], 'Category validator should normalize sort order');
+try {
+    $validator->category(['name_fa' => '', 'name_en' => '']);
+    throw new RuntimeException('Category without a name should be rejected.');
+} catch (HttpException $error) {
+    $assertSame('category_name_required', $error->errorCode, 'Category name is required');
+}
+try {
+    $validator->category(['name_fa' => 'bad', 'image_url' => 'javascript:alert(1)']);
+    throw new RuntimeException('Unsafe image URL should be rejected.');
+} catch (HttpException $error) {
+    $assertSame('invalid_media_url', $error->errorCode, 'Unsafe image URL should be rejected');
+}
+try {
+    $validator->category(['name_fa' => 'bad', 'image_url' => '/uploads/%2e%2e/private.txt']);
+    throw new RuntimeException('Encoded path traversal should be rejected.');
+} catch (HttpException $error) {
+    $assertSame('invalid_media_url', $error->errorCode, 'Encoded path traversal should be rejected');
+}
+
+$categoryId = Uuid::v4();
+$assertTrue(Uuid::isValid($categoryId), 'Generated UUID should pass UUID validation');
+$product = $validator->product([
+    'category_id' => $categoryId,
+    'name_fa' => 'لاته',
+    'name_en' => 'Latte',
+    'price' => 125.5,
+    'variants' => [['name_fa' => 'بزرگ', 'price' => 150]],
+    'is_available' => true,
+    'is_active' => true,
+    'is_featured' => false,
+    'sort_order' => 0,
+]);
+$assertSame('125.50', $product['price'], 'Product price should be normalized to two decimals');
+$assertSame('150.00', $product['variants'][0]['price'], 'Variant price should be normalized to two decimals');
+try {
+    $validator->product(['category_id' => 'not-a-uuid', 'name_en' => 'Bad Product']);
+    throw new RuntimeException('Invalid product category ID should be rejected.');
+} catch (HttpException $error) {
+    $assertSame('invalid_category_id', $error->errorCode, 'Product category ID should be validated');
+}
+
+$settings = $validator->settings([
+    'cafe_name_fa' => 'حیاط',
+    'cafe_name_en' => 'Hayat',
+    'default_language' => 'fa',
+    'show_prices' => true,
+    'design' => [
+        'defaultTheme' => 'light',
+        'colors' => ['lightBackground' => '#F7F7F1'],
+        'layout' => ['menuLayout' => 'grid', 'productColumnsDesktop' => 4, 'showGridLines' => true],
+        'homepage' => ['heroHeight' => 760, 'showGallery' => true, 'heroTitleFa' => 'حیاط؛ جایی برای مکث.'],
+    ],
+]);
+$assertSame('حیاط', $settings['cafe_name_fa'], 'Settings validator should preserve brand text');
+$assertSame('grid', $settings['design']['layout']['menuLayout'], 'Design layout allowlist should accept supported layout');
+$assertSame(4, $settings['design']['layout']['productColumnsDesktop'], 'Design numeric layout should be normalized');
+try {
+    $validator->settings(['design' => ['colors' => ['lightBackground' => 'url(javascript:alert(1))']]]);
+    throw new RuntimeException('Unsafe design color should be rejected.');
+} catch (HttpException $error) {
+    $assertSame('invalid_design_color', $error->errorCode, 'Design colors must be hex values');
+}
+try {
+    $validator->settings(['design' => ['unknownSetting' => 'unexpected']]);
+    throw new RuntimeException('Unknown design settings should be rejected.');
+} catch (HttpException $error) {
+    $assertSame('unknown_design_setting', $error->errorCode, 'Unknown design settings should be rejected');
+}
 
 fwrite(STDOUT, sprintf("PASS: %d backend foundation assertions\n", $assertions));

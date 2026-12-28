@@ -36,13 +36,18 @@ final class DatabaseConnection
 
         $dsn = sprintf('mysql:host=%s;port=%d;dbname=%s;charset=%s', $host, $port, $name, $charset);
 
-        return new PDO($dsn, $username, is_string($password) ? $password : '', [
+        $options = [
             PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
             PDO::ATTR_EMULATE_PREPARES => false,
             PDO::ATTR_STRINGIFY_FETCHES => false,
             PDO::ATTR_PERSISTENT => false,
-            PDO::MYSQL_ATTR_INIT_COMMAND => "SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci",
-        ]);
+        ];
+        $initCommandAttribute = class_exists('Pdo\\Mysql') && defined('Pdo\\Mysql::ATTR_INIT_COMMAND')
+            ? constant('Pdo\\Mysql::ATTR_INIT_COMMAND')
+            : constant('PDO::MYSQL_ATTR_INIT_COMMAND');
+        $options[$initCommandAttribute] = 'SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci';
+
+        return new PDO($dsn, $username, is_string($password) ? $password : '', $options);
     }
 }

@@ -80,13 +80,12 @@ Index روی `blocked_until` برای پاک‌سازی و گزارش وضعیت
 | `id` | `CHAR(36)` | PK |
 | `name_fa` | `VARCHAR(180)` | حداقل یکی از نام‌های فارسی/انگلیسی غیرخالی |
 | `name_en` | `VARCHAR(180)` | حداقل یکی از نام‌ها غیرخالی |
-| `image_media_id` | `CHAR(36)` | FK اختیاری به `media_files.id` |
-| `image_url_legacy` | `VARCHAR(2048)` | فقط برای سازگاری موقت در دوره توسعه؛ هدف حذف پس از اتصال Media |
+| `image_url` | `VARCHAR(2048)` | URL امن HTTPS یا مسیر محلی؛ در Sprint 4 به metadata رسانه متصل می‌شود |
 | `sort_order` | `INT` | NOT NULL، پیش‌فرض 0 |
 | `is_active` | `TINYINT(1)` | NOT NULL، پیش‌فرض 1 |
 | `created_at` / `updated_at` | `DATETIME(6)` | UTC |
 
-Index پیشنهادی: `(is_active, sort_order)`.
+Index فعلی: `(is_active, sort_order, created_at)`. حذف دسته‌ای که محصول وابسته دارد در API با `409 Conflict` رد می‌شود و Foreign Key نیز از حذف هم‌زمان ناخواسته جلوگیری می‌کند.
 
 ### ۳.۴ `menu_products` (Draft)
 
@@ -97,8 +96,7 @@ Index پیشنهادی: `(is_active, sort_order)`.
 | `name_fa` / `name_en` | `VARCHAR(180)` | حداقل یکی غیرخالی |
 | `description_fa` / `description_en` | `TEXT` | مقدار خالی مجاز |
 | `price` | `DECIMAL(12,2)` | Nullable، غیرمنفی |
-| `image_media_id` | `CHAR(36)` | FK اختیاری به Media |
-| `image_url_legacy` | `VARCHAR(2048)` | موقت برای مهاجرت مدل فعلی |
+| `image_url` | `VARCHAR(2048)` | URL امن HTTPS یا مسیر محلی؛ در Sprint 4 به metadata رسانه متصل می‌شود |
 | `variants_json` | `LONGTEXT` | JSON Array؛ هر Variant نام فارسی/انگلیسی و قیمت غیرمنفی دارد |
 | `is_available` | `TINYINT(1)` | وضعیت موجودی/ارائه |
 | `is_active` | `TINYINT(1)` | فعال بودن در منو |
@@ -106,7 +104,7 @@ Index پیشنهادی: `(is_active, sort_order)`.
 | `sort_order` | `INT` | ترتیب در دسته |
 | `created_at` / `updated_at` | `DATETIME(6)` | UTC |
 
-Indexهای پیشنهادی: `(category_id, is_active, sort_order)` و `(is_active, is_available)`.
+Indexهای فعلی: `(category_id, is_active, sort_order, created_at)` و `(is_active, is_featured, sort_order)`.
 
 `variants_json` باید در Backend به‌صورت ساختاریافته اعتبارسنجی شود؛ JSON معتبر به‌تنهایی کافی نیست.
 
@@ -120,11 +118,8 @@ Indexهای پیشنهادی: `(category_id, is_active, sort_order)` و `(is_act
 | `cafe_name_fa`, `cafe_name_en` | `VARCHAR(160)` | نام کافه |
 | `tagline_fa`, `tagline_en` | `VARCHAR(240)` | شعار |
 | `address_fa`, `address_en` | `VARCHAR(400)` | آدرس |
-| `logo_media_id` | `CHAR(36)` | FK اختیاری |
-| `hero_image_media_id` | `CHAR(36)` | FK اختیاری |
-| `hero_video_media_id` | `CHAR(36)` | FK اختیاری |
-| `gallery_image_1_media_id`, `gallery_image_2_media_id` | `CHAR(36)` | FK اختیاری |
-| `legacy_media_urls_json` | `LONGTEXT` | فقط در صورت نیاز برای URLهای خارجی/قدیمی؛ پس از تعیین تکلیف حذف شود |
+| `logo_url`, `hero_image_url`, `hero_video_url` | `VARCHAR(2048)` | مسیر محلی یا HTTPS؛ فایل آپلودی در Sprint 4 با Media metadata مرتبط می‌شود |
+| `gallery_image_1_url`, `gallery_image_2_url` | `VARCHAR(2048)` | مسیر محلی یا HTTPS |
 | `currency` | `VARCHAR(16)` | برچسب واحد پول |
 | `default_language` | `VARCHAR(2)` | فقط `fa` یا `en` |
 | `show_prices` | `TINYINT(1)` | نمایش قیمت |
@@ -153,7 +148,7 @@ Indexهای پیشنهادی: `(category_id, is_active, sort_order)` و `(is_act
 | `uploaded_by` | `CHAR(36)` | FK به مدیر |
 | `created_at` | `DATETIME(6)` | UTC |
 
-Index: `(media_type, created_at)` و Unique روی `relative_path` و `stored_name`. مسیر واقعی هرگز از نام فایل ارسالی کاربر ساخته نمی‌شود.
+این جدول در Sprint 4 ساخته می‌شود. Index: `(media_type, created_at)` و Unique روی `relative_path` و `stored_name`. مسیر واقعی هرگز از نام فایل ارسالی کاربر ساخته نمی‌شود.
 
 ### ۳.۷ `public_menu`
 
@@ -162,12 +157,11 @@ Index: `(media_type, created_at)` و Unique روی `relative_path` و `stored_na
 | ستون | نوع پیشنهادی | توضیح |
 |---|---|---|
 | `id` | `TINYINT UNSIGNED` | PK، مقدار ثابت 1 |
-| `revision_id` | `BIGINT UNSIGNED` | FK به Revision منتشرشده |
 | `snapshot_json` | `LONGTEXT` | Snapshot کامل و اعتبارسنجی‌شده |
 | `published_at` | `DATETIME(6)` | UTC |
 | `published_by` | `CHAR(36)` | FK به مدیر، Nullable در صورت حذف مدیر |
 
-این جدول تنها منبع داده API عمومی است. Endpoint عمومی نباید با Join کردن جداول Draft داده منتشرنشده را برگرداند.
+این جدول تنها منبع داده API عمومی است. Endpoint عمومی نباید با Join کردن جداول Draft داده منتشرنشده را برگرداند. اتصال `revision_id` پس از ایجاد جدول Revision در Sprint 5 اضافه می‌شود.
 
 ### ۳.۸ `menu_revisions`
 
@@ -206,7 +200,7 @@ Indexهای پیشنهادی: `(created_at)`, `(actor_id, created_at)`, `(action
 | `system_releases` | تاریخچه نسخه‌های نصب‌شده و نتیجه Update/Rollback |
 | `backup_records` | شناسه، نوع، حجم، checksum، زمان و وضعیت بک‌آپ؛ بدون ذخیره رمز |
 
-ساختار نهایی این جداول در Sprint 1/8/9 متناسب با پیاده‌سازی Updater و Backup تثبیت می‌شود.
+`schema_migrations` در Sprint 1 ایجاد می‌شود. ساختار نهایی `system_releases` و `backup_records` در Sprint 8/9 متناسب با پیاده‌سازی Updater و Backup تثبیت می‌شود.
 
 ## ۴. Draft و Published: تضمین جداسازی
 

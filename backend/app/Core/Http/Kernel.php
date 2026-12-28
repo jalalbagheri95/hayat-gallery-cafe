@@ -7,6 +7,7 @@ namespace Hayat\Core\Http;
 use Hayat\Core\Config\Config;
 use Hayat\Core\Database\DatabaseConnection;
 use Hayat\Modules\Auth\Http\AuthController;
+use Hayat\Modules\Menu\Http\MenuController;
 
 final class Kernel
 {
@@ -63,6 +64,23 @@ final class Kernel
         $this->router->get('/api/v1/auth/me', [$auth, 'me']);
         $this->router->post('/api/v1/auth/logout', [$auth, 'logout']);
         $this->router->post('/api/v1/auth/password', [$auth, 'changePassword']);
+
+        $menu = new MenuController($this->config);
+        $this->router->get('/api/v1/menu', [$menu, 'publicMenu']);
+        $this->router->get('/api/v1/admin/draft', [$menu, 'draft']);
+        $this->router->get('/api/v1/admin/categories', [$menu, 'categories']);
+        $this->router->post('/api/v1/admin/categories', [$menu, 'createCategory']);
+        $this->router->put('/api/v1/admin/categories/{id}', [$menu, 'updateCategory']);
+        $this->router->delete('/api/v1/admin/categories/{id}', [$menu, 'deleteCategory']);
+        $this->router->post('/api/v1/admin/categories/{id}/move', [$menu, 'moveCategory']);
+        $this->router->get('/api/v1/admin/products', [$menu, 'products']);
+        $this->router->post('/api/v1/admin/products', [$menu, 'createProduct']);
+        $this->router->put('/api/v1/admin/products/{id}', [$menu, 'updateProduct']);
+        $this->router->delete('/api/v1/admin/products/{id}', [$menu, 'deleteProduct']);
+        $this->router->post('/api/v1/admin/products/{id}/move', [$menu, 'moveProduct']);
+        $this->router->post('/api/v1/admin/products/bulk-price', [$menu, 'bulkAdjustPrices']);
+        $this->router->get('/api/v1/admin/settings', [$menu, 'settings']);
+        $this->router->put('/api/v1/admin/settings', [$menu, 'updateSettings']);
 
         $this->router->get('/api/v1/health', function (): Response {
             try {

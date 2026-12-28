@@ -48,6 +48,8 @@ It returns `200` only when a database connection and `SELECT 1` succeed. A missi
 
 Authentication endpoints are `GET /api/v1/auth/csrf`, `POST /api/v1/auth/login`, `GET /api/v1/auth/me`, `POST /api/v1/auth/logout` and `POST /api/v1/auth/password`. Mutating endpoints require the `X-CSRF-Token` header. Login failures are rate-limited per account and per account/IP pair.
 
+Menu endpoints currently include `GET /api/v1/menu` (published snapshot only), `GET /api/v1/admin/draft`, category and product CRUD under `/api/v1/admin/categories` and `/api/v1/admin/products`, product/category move actions, bulk price adjustment, and `GET/PUT /api/v1/admin/settings`. Every admin endpoint requires an active administrator session; every write also requires CSRF. The menu migration creates Draft tables and an initially empty `public_menu` row is not inserted: public requests return `404 menu_not_published` until Sprint 5 implements publishing.
+
 ## Tests and lint
 
 ```bash

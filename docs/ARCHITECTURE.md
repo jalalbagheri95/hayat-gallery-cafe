@@ -208,7 +208,6 @@ ModuleName/
 | Method | Path | کاربرد |
 |---|---|---|
 | GET | `/menu` | آخرین Snapshot منتشرشده |
-| GET | `/settings/public` | تنظیمات عمومی در صورت نیاز به Endpoint مستقل |
 | GET | `/api/v1/health` | سلامت حداقلی و بدون افشای اطلاعات حساس |
 
 `GET /menu` منبع اصلی سایت عمومی است و شامل تنظیمات، دسته‌بندی‌ها، محصولات و شناسه/زمان انتشار می‌شود. Endpoint عمومی نباید پارامتر یا مسیر جایگزین برای خواندن Draft داشته باشد.
@@ -224,8 +223,11 @@ ModuleName/
 | POST | `/auth/password` | تغییر رمز |
 | GET/POST | `/admin/categories` | فهرست و ایجاد دسته‌بندی |
 | PUT/DELETE | `/admin/categories/{id}` | ویرایش و حذف دسته‌بندی |
+| POST | `/admin/categories/{id}/move` | جابه‌جایی ترتیب دسته‌بندی |
 | GET/POST | `/admin/products` | فهرست و ایجاد محصول |
 | PUT/DELETE | `/admin/products/{id}` | ویرایش و حذف محصول |
+| POST | `/admin/products/{id}/move` | جابه‌جایی ترتیب محصول در دسته |
+| POST | `/admin/products/bulk-price` | تغییر گروهی قیمت پایه |
 | GET/PUT | `/admin/settings` | دریافت و ذخیره تنظیمات Draft |
 | GET | `/admin/draft` | Snapshot پیش‌نویس برای پنل و Preview |
 | POST | `/admin/publish` | انتشار Draft |
@@ -242,7 +244,7 @@ ModuleName/
 | GET | `/admin/backups/{id}/download` | دانلود بک‌آپ |
 | POST | `/admin/backups/restore` | Restore با تأیید صریح |
 
-این فهرست قرارداد اولیه است؛ Schema دقیق Request/Response، Pagination، فیلترها و سیاست Idempotency در Sprintهای طراحی و پیاده‌سازی نهایی می‌شود.
+مسیرهای Auth و CRUD پایه منو در Sprintهای 2 و 3 پیاده‌سازی شده‌اند. مسیرهای Publish، Revision، Media، Update و Backup در Sprintهای بعدی اضافه می‌شوند. قرارداد دقیق Pagination، فیلترها و سیاست Idempotency در مراحل سخت‌سازی نهایی می‌شود.
 
 ## ۸. گردش Draft، Preview و Published
 
