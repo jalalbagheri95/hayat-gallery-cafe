@@ -97,7 +97,7 @@ Routes:
 Includes product/category management, prices and availability, local media uploads, visual design settings, light/dark palettes, typography, layout, Draft, publishing and immutable revision history. JSON menu export/import is separate from a full host/database backup; full backup and restore are implemented in a later sprint.
 
 ## Backend configuration
-The backend uses PHP 8.3+, PDO and MariaDB 10.6+. Database credentials belong only in `backend/config/local.php`; do not commit this file or include it in release archives. `supabase/schema.sql` is retained as historical reference only and is not used by the current application.
+The backend uses PHP 8.3+, PDO and MariaDB 10.6+. Database credentials belong only in `backend/config/local.php`; do not commit this file or include it in release archives. UI fonts are bundled locally through Fontsource, so the browser does not request Google Fonts. `supabase/schema.sql` is retained as historical reference only and is not used by the current application.
 
 ## Version 1.2.0
 - Removed the duplicate “A closer look” and “Visit” sections and their navigation links.

@@ -11,6 +11,7 @@ use Hayat\Core\Http\Request;
 use Hayat\Core\Http\Response;
 use Hayat\Core\Http\Router;
 use Hayat\Core\Security\SessionManager;
+use Hayat\Core\Security\SecurityHeaders;
 use Hayat\Core\Support\Uuid;
 use Hayat\Modules\Media\Application\MediaFileInspector;
 use Hayat\Modules\Menu\Application\MenuInputValidator;
@@ -73,6 +74,10 @@ $health = $kernel->handle(new Request('GET', '/api/v1/health'));
 $assertSame(503, $health->status, 'Health endpoint should report unavailable DB as 503');
 $assertSame('nosniff', $health->headers['X-Content-Type-Options'], 'API should include security headers');
 $assertSame('no-store', $health->headers['Cache-Control'], 'API responses should not be cached');
+$assertSame('DENY', $health->headers['X-Frame-Options'], 'API should deny framing');
+$assertTrue(str_contains($health->headers['Content-Security-Policy'], "default-src 'none'"), 'API should use a restrictive content security policy');
+$assertSame('same-origin', $health->headers['Cross-Origin-Resource-Policy'], 'API should restrict resource sharing to same origin');
+$assertTrue(!isset($health->headers['Strict-Transport-Security']), 'HSTS should not be sent over HTTP');
 $assertSame('database_unavailable', json_decode($health->body, true, 512, JSON_THROW_ON_ERROR)['error']['code'], 'Health error should not expose connection details');
 
 $migration = require dirname(__DIR__) . '/database/migrations/20261228000100_create_system_state.php';
@@ -85,6 +90,8 @@ $mediaMigration = require dirname(__DIR__) . '/database/migrations/2026122800040
 $assertTrue($mediaMigration instanceof MigrationInterface, 'Media migration should implement the migration contract');
 $publishingMigration = require dirname(__DIR__) . '/database/migrations/20261228000500_create_publishing_revisions.php';
 $assertTrue($publishingMigration instanceof MigrationInterface, 'Publishing migration should implement the migration contract');
+$securityMigration = require dirname(__DIR__) . '/database/migrations/20261228000600_harden_login_attempt_retention.php';
+$assertTrue($securityMigration instanceof MigrationInterface, 'Security hardening migration should implement the migration contract');
 
 $sessionConfig = new Config([
     'app' => ['environment' => 'development'],
@@ -125,6 +132,8 @@ try {
     $assertSame('https_required', $error->errorCode, 'HTTPS enforcement should return a stable error code');
 }
 $_SERVER['HTTPS'] = 'on';
+$secureHeaders = SecurityHeaders::forCurrentRequest();
+$assertSame('max-age=31536000', $secureHeaders['Strict-Transport-Security'] ?? null, 'HTTPS responses should enable HSTS');
 $secureProductionSessions = new SessionManager(new Config([
     'app' => ['environment' => 'production'],
     'session' => ['name' => 'HAYAT_SECURE_SESS', 'idle_timeout' => 1800, 'absolute_timeout' => 3600],

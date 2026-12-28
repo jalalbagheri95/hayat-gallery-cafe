@@ -109,7 +109,11 @@ final class AuthController
     private function service(): AuthService
     {
         if ($this->service === null) {
-            $connection = DatabaseConnection::connect($this->config);
+            try {
+                $connection = DatabaseConnection::connect($this->config);
+            } catch (\Throwable) {
+                throw new HttpException(503, 'database_unavailable', 'The application database is not available.');
+            }
             $this->service = new AuthService(
                 new AdminUserRepository($connection),
                 new LoginRateLimiter($connection, $this->config),

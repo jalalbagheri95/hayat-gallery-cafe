@@ -275,6 +275,7 @@ ModuleName/
 - اعتبارسنجی Upload با `finfo`، allowlist فرمت و پسوند، نام تصادفی، محدودیت حجم و رد فایل اجرایی.
 - رسانه‌ها در `public_html/uploads/{images,videos,fonts}/YYYY/MM/` ذخیره می‌شوند؛ نام فایل روی دیسک UUID است و `.htaccess` اجرای اسکریپت و Directory Listing را می‌بندد.
 - HTTPS، Security Headers، جلوگیری از Clickjacking، عدم افشای Stack Trace و Secret.
+- HSTS فقط روی HTTPS، CSP محدود برای پاسخ‌های API، `Permissions-Policy` و Cross-Origin isolation headers.
 - ثبت Audit برای Login، تغییر رمز، CRUD حساس، Publish، Restore، Update و Backup/Restore.
 - کلید خصوصی Release خارج از هاست و خارج از Repository نگهداری می‌شود.
 

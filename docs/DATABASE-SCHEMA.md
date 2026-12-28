@@ -43,7 +43,7 @@ menu_categories 1 ───── N menu_products
 
 ### ۳.۱ `admin_users`
 
-مدیران مستقل از Supabase Auth نگهداری می‌شوند. مدیر اولیه در نصب اولیه با ابزار Setup امن ایجاد می‌شود.
+مدیران مستقل از هر سرویس احراز هویت خارجی نگهداری می‌شوند. مدیر اولیه در نصب اولیه با ابزار Setup امن ایجاد می‌شود.
 
 | ستون | نوع پیشنهادی | قاعده |
 |---|---|---|
@@ -69,9 +69,9 @@ menu_categories 1 ───── N menu_products
 | `attempts` | `INT UNSIGNED` | تعداد تلاش ناموفق در پنجره جاری |
 | `window_started_at` | `DATETIME(6)` | شروع پنجره UTC |
 | `blocked_until` | `DATETIME(6)` | Nullable؛ پایان قفل موقت |
-| `updated_at` | `DATETIME(6)` | UTC |
+| `updated_at` | `DATETIME(6)` | UTC؛ Index برای پاک‌سازی |
 
-Index روی `blocked_until` برای پاک‌سازی و گزارش وضعیت. پس از ورود موفق Bucketهای مربوطه حذف می‌شوند.
+Index روی `blocked_until` و `updated_at` برای بررسی قفل و پاک‌سازی. پس از ورود موفق Bucketهای مربوطه حذف می‌شوند و رکوردهای قدیمی‌تر از یک روز به‌صورت دسته‌ای پاک می‌شوند.
 
 ### ۳.۳ `menu_categories` (Draft)
 
@@ -278,7 +278,7 @@ Restore از Revision قدیمی، Snapshot کامل آن را با اعتبار
 
 ## ۹. داده‌های فعلی که باید پوشش داده شوند
 
-مدل فعلی TypeScript و Supabase شامل این موارد است و نباید در بازطراحی از قلم بیفتد:
+مدل فعلی TypeScript شامل این موارد است و نباید در بازطراحی از قلم بیفتد:
 
 - Category: شناسه، نام فارسی/انگلیسی، تصویر، ترتیب و فعال بودن.
 - Product: Category، نام و توضیح دو زبانه، قیمت، تصویر، Variants، موجودی، فعال/ویژه بودن و ترتیب.

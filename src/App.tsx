@@ -102,8 +102,8 @@ function getDesignStyle(settings: MenuSettings, theme: 'light' | 'dark'): CSSPro
   const footerLogoFilter = (parseHexColor(footerForeground) && relativeLuminance(parseHexColor(footerForeground)!) < 0.42)
     ? 'none'
     : 'brightness(0) invert(1)'
-  const faStack = design.fonts.faCustomUrl ? '"HayatCustomFa", Vazirmatn, Tahoma, sans-serif' : `"${design.fonts.faFamily}", Vazirmatn, Tahoma, sans-serif`
-  const enStack = design.fonts.enCustomUrl ? '"HayatCustomEn", "DM Sans", Arial, sans-serif' : `"${design.fonts.enFamily}", "DM Sans", Arial, sans-serif`
+  const faStack = design.fonts.faCustomUrl ? '"HayatCustomFa", "Vazirmatn Variable", Tahoma, sans-serif' : `"${design.fonts.faFamily}", "Vazirmatn Variable", Tahoma, sans-serif`
+  const enStack = design.fonts.enCustomUrl ? '"HayatCustomEn", "DM Sans Variable", Arial, sans-serif' : `"${design.fonts.enFamily}", "DM Sans Variable", Arial, sans-serif`
   const { typography, layout, homepage } = design
   return {
     '--paper': selected.background,
@@ -1467,8 +1467,18 @@ function DesignPanel({ settings, setSettings, onSave, onPreview, uploadFont }: {
     { key: 'darkCategoryBackground', label: 'پس‌زمینه دسته‌بندی', tone: 'dark' }, { key: 'darkCategoryActiveBackground', label: 'پس‌زمینه دسته فعال', tone: 'dark' }, { key: 'darkCategoryActiveBorder', label: 'خط دور دسته فعال', tone: 'dark' },
     { key: 'darkFooterBackground', label: 'پس‌زمینه فوتر', tone: 'dark' }, { key: 'darkFooterForeground', label: 'متن فوتر', tone: 'dark' }, { key: 'darkGridHighlight', label: 'رنگ خانه‌های هایلایت گرید', tone: 'dark' },
   ]
-  const faFontOptions = ['Vazirmatn', 'Noto Sans Arabic', 'IBM Plex Sans Arabic', 'Tahoma', 'Arial', 'Georgia']
-  const enFontOptions = ['DM Sans', 'Inter', 'Lato', 'Georgia', 'Arial', 'Tahoma']
+  const faFontOptions = [
+    { label: 'Vazirmatn', value: 'Vazirmatn Variable' },
+    { label: 'Noto Sans Arabic', value: 'Noto Sans Arabic Variable' },
+    { label: 'IBM Plex Sans Arabic', value: 'IBM Plex Sans Arabic' },
+    { label: 'Tahoma', value: 'Tahoma' }, { label: 'Arial', value: 'Arial' }, { label: 'Georgia', value: 'Georgia' },
+  ]
+  const enFontOptions = [
+    { label: 'DM Sans', value: 'DM Sans Variable' },
+    { label: 'Inter', value: 'Inter Variable' },
+    { label: 'Lato', value: 'Lato' },
+    { label: 'Georgia', value: 'Georgia' }, { label: 'Arial', value: 'Arial' }, { label: 'Tahoma', value: 'Tahoma' },
+  ]
   const previewSettings = { ...settings, design }
   const previewStyle = getDesignStyle(previewSettings, previewTheme)
 
@@ -1496,8 +1506,8 @@ function DesignPanel({ settings, setSettings, onSave, onPreview, uploadFont }: {
     <section className="design-section-card">
       <div className="design-section-heading"><span className="design-section-icon"><Type size={18}/></span><div><h3>فونت و تایپوگرافی</h3><p>فونت فارسی و انگلیسی مستقل، فونت اختصاصی، رنگ متن و اندازه تمام سطوح نوشتاری.</p></div></div>
       <div className="design-control-grid two">
-        <label className="design-control"><span>فونت فارسی</span><select value={design.fonts.faFamily} onChange={(e) => patchDesign('fonts', 'faFamily', e.target.value)}>{faFontOptions.map((font) => <option key={font} value={font}>{font}</option>)}</select></label>
-        <label className="design-control"><span>فونت انگلیسی</span><select value={design.fonts.enFamily} onChange={(e) => patchDesign('fonts', 'enFamily', e.target.value)}>{enFontOptions.map((font) => <option key={font} value={font}>{font}</option>)}</select></label>
+        <label className="design-control"><span>فونت فارسی</span><select value={design.fonts.faFamily} onChange={(e) => patchDesign('fonts', 'faFamily', e.target.value)}>{faFontOptions.map((font) => <option key={font.value} value={font.value}>{font.label}</option>)}</select></label>
+        <label className="design-control"><span>فونت انگلیسی</span><select value={design.fonts.enFamily} onChange={(e) => patchDesign('fonts', 'enFamily', e.target.value)}>{enFontOptions.map((font) => <option key={font.value} value={font.value}>{font.label}</option>)}</select></label>
         <div className="design-font-upload"><strong>فونت اختصاصی فارسی</strong><small>{design.fonts.faCustomUrl ? 'فونت اختصاصی بارگذاری شده است.' : 'فایل WOFF2، WOFF، TTF یا OTF'}</small><label className="btn btn-light btn-small upload-trigger">{fontBusy === 'fa' ? 'در حال بارگذاری...' : 'بارگذاری فونت فارسی'}<input type="file" accept=".woff2,.woff,.ttf,.otf,font/woff2,font/woff,font/ttf" onChange={(e) => { void handleFont('fa', e.currentTarget.files?.[0]); e.currentTarget.value = '' }} disabled={!!fontBusy}/></label>{design.fonts.faCustomUrl && <button className="text-button" onClick={() => patchDesign('fonts', 'faCustomUrl', '')}>حذف فونت اختصاصی</button>}</div>
         <div className="design-font-upload"><strong>فونت اختصاصی انگلیسی</strong><small>{design.fonts.enCustomUrl ? 'فونت اختصاصی بارگذاری شده است.' : 'فایل WOFF2، WOFF، TTF یا OTF'}</small><label className="btn btn-light btn-small upload-trigger">{fontBusy === 'en' ? 'در حال بارگذاری...' : 'بارگذاری فونت انگلیسی'}<input type="file" accept=".woff2,.woff,.ttf,.otf,font/woff2,font/woff,font/ttf" onChange={(e) => { void handleFont('en', e.currentTarget.files?.[0]); e.currentTarget.value = '' }} disabled={!!fontBusy}/></label>{design.fonts.enCustomUrl && <button className="text-button" onClick={() => patchDesign('fonts', 'enCustomUrl', '')}>حذف فونت اختصاصی</button>}</div>
       </div>

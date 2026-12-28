@@ -15,7 +15,7 @@ export const defaultDesign: DesignSettings = {
     darkHeroTitle: '#EEF2EB', darkSectionTitle: '#EEF2EB', darkProductName: '#EEF2EB', darkProductDescription: '#AEB9AD', darkPrice: '#9BB09D', darkCategoryName: '#EEF2EB', darkFeatureBackground: '#223127', darkFeatureForeground: '#EEF2EB',
     darkHeroOverlayColor: '#101711', darkHeaderBackground: '#18211A', darkHeaderForeground: '#EEF2EB', darkButtonBackground: '#8EA391', darkButtonForeground: '#18211A', darkButtonBorder: '#607364', darkCategoryBackground: '#202A22', darkCategoryActiveBackground: '#2A382D', darkCategoryActiveBorder: '#667B68', darkFooterBackground: '#101A13', darkFooterForeground: '#EEF2EB', darkGridHighlight: '#354638',
   },
-  fonts: { faFamily: 'Vazirmatn', enFamily: 'DM Sans', faCustomUrl: '', enCustomUrl: '' },
+  fonts: { faFamily: 'Vazirmatn Variable', enFamily: 'DM Sans Variable', faCustomUrl: '', enCustomUrl: '' },
   typography: {
     heroTitle: 76, sectionTitle: 48, productName: 15, productDescription: 12, price: 12,
     categoryName: 14, brandName: 16, brandTagline: 10, eyebrow: 10, buttonText: 12, footerText: 10,
@@ -69,12 +69,20 @@ function safeColor(value: unknown, fallback: string): string {
 function safeFontFamily(value: unknown, fallback: string): string {
   if (typeof value !== 'string') return fallback
   const trimmed = value.trim().slice(0, 48)
-  return /^[a-zA-Z0-9 _-]+$/.test(trimmed) ? trimmed : fallback
+  if (!/^[a-zA-Z0-9 _-]+$/.test(trimmed)) return fallback
+  const legacyAliases: Record<string, string> = {
+    Vazirmatn: 'Vazirmatn Variable',
+    'Noto Sans Arabic': 'Noto Sans Arabic Variable',
+    'DM Sans': 'DM Sans Variable',
+    Inter: 'Inter Variable',
+  }
+  return legacyAliases[trimmed] || trimmed
 }
 
 function safeFontUrl(value: unknown): string {
   if (typeof value !== 'string') return ''
   const trimmed = value.trim()
+  if (/^\/uploads\/fonts\/[a-z0-9/_-]+\.(?:woff2?|ttf|otf)$/i.test(trimmed) && !trimmed.split('/').includes('..')) return trimmed
   if (/^https:\/\/[a-z0-9.-]+(?::\d+)?\/[a-z0-9/._~%!$&'()*+,;=:@-]*$/i.test(trimmed)) return trimmed
   if (/^data:font\/(?:woff2?|ttf|otf);base64,[a-z0-9+/=]+$/i.test(trimmed)) return trimmed
   return ''

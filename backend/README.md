@@ -63,6 +63,15 @@ php backend/tests/run.php
 
 Database integration tests require a disposable MariaDB 10.6+ database. Never point test commands at a live database.
 
+The repeatable full API integration suite requires a fresh empty test database whose name contains `test`:
+
+```bash
+DB_HOST=127.0.0.1 DB_PORT=3306 DB_DATABASE=hayat_api_test DB_USERNAME=hayat_test DB_PASSWORD='...' APP_ENV=development php backend/bin/migrate.php
+DB_HOST=127.0.0.1 DB_PORT=3306 DB_DATABASE=hayat_api_test DB_USERNAME=hayat_test DB_PASSWORD='...' APP_ENV=development php backend/tests/run-api-integration.php
+```
+
+The integration script creates a temporary administrator and test records. Use a new disposable database for each run and drop it afterward if the evidence is no longer needed.
+
 ## Deployment layout
 
 The Release builder will map the Backend into `public_html`: `backend/public/api/` becomes `public_html/api/`; `backend/app/` (including `bootstrap.php`) becomes `public_html/app/`; `backend/config/` becomes `public_html/config/`; `backend/bin/` becomes `public_html/bin/`; `backend/database/` becomes `public_html/database/`; and `backend/uploads/.htaccess` becomes `public_html/uploads/.htaccess`. The installer creates the remaining uploads directories. The private application/config/database/bin directories are denied by Apache rules. Only the API front controller is exposed. The mapping and cPanel rewrite rules will be validated as part of the Release/Updater Sprint.

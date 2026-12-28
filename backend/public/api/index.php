@@ -6,6 +6,7 @@ use Hayat\Core\Http\HttpException;
 use Hayat\Core\Http\Kernel;
 use Hayat\Core\Http\Request;
 use Hayat\Core\Http\Response;
+use Hayat\Core\Security\SecurityHeaders;
 
 $bootstrapCandidates = [
     dirname(__DIR__, 2) . '/app/bootstrap.php', // Repository layout: backend/public/api/index.php
@@ -43,16 +44,12 @@ try {
             'message' => $error->getMessage(),
             'details' => $error->details === [] ? null : $error->details,
         ],
-    ], $error->status)->withHeaders([
-        'X-Content-Type-Options' => 'nosniff',
-        'X-Frame-Options' => 'DENY',
-        'Cache-Control' => 'no-store',
-    ])->send();
+    ], $error->status)->withHeaders(SecurityHeaders::forCurrentRequest())->send();
 } catch (Throwable $error) {
     error_log(sprintf('[hayat-api] bootstrap failure: %s', $error->getMessage()));
     Response::json([
         'data' => null,
         'meta' => ['request_id' => bin2hex(random_bytes(12))],
         'error' => ['code' => 'internal_server_error', 'message' => 'An unexpected server error occurred.', 'details' => null],
-    ], 500)->withHeaders(['Cache-Control' => 'no-store'])->send();
+    ], 500)->withHeaders(SecurityHeaders::forCurrentRequest())->send();
 }

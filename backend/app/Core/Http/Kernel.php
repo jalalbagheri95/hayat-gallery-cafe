@@ -6,6 +6,7 @@ namespace Hayat\Core\Http;
 
 use Hayat\Core\Config\Config;
 use Hayat\Core\Database\DatabaseConnection;
+use Hayat\Core\Security\SecurityHeaders;
 use Hayat\Modules\Auth\Http\AuthController;
 use Hayat\Modules\Menu\Http\MenuController;
 use Hayat\Modules\Media\Http\MediaController;
@@ -49,13 +50,7 @@ final class Kernel
             ], 500);
         }
 
-        return $response->withHeaders([
-            'X-Content-Type-Options' => 'nosniff',
-            'X-Frame-Options' => 'DENY',
-            'Referrer-Policy' => 'no-referrer',
-            'Cache-Control' => 'no-store',
-            'Content-Security-Policy' => "frame-ancestors 'none'",
-        ]);
+        return $response->withHeaders(SecurityHeaders::forCurrentRequest());
     }
 
     private function registerRoutes(): void

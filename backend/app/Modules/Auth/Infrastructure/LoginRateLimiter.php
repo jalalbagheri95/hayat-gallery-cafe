@@ -41,6 +41,11 @@ final class LoginRateLimiter
     {
         $this->connection->beginTransaction();
         try {
+            $cleanup = $this->connection->prepare(
+                'DELETE FROM auth_login_attempts WHERE updated_at < (UTC_TIMESTAMP(6) - INTERVAL 1 DAY) LIMIT 100',
+            );
+            $cleanup->execute();
+
             $insert = $this->connection->prepare(
                 'INSERT IGNORE INTO auth_login_attempts (id, attempts, window_started_at, updated_at) VALUES (:id, 0, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))',
             );
