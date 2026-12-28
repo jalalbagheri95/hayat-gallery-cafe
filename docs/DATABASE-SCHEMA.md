@@ -80,7 +80,8 @@ Index روی `blocked_until` برای پاک‌سازی و گزارش وضعیت
 | `id` | `CHAR(36)` | PK |
 | `name_fa` | `VARCHAR(180)` | حداقل یکی از نام‌های فارسی/انگلیسی غیرخالی |
 | `name_en` | `VARCHAR(180)` | حداقل یکی از نام‌ها غیرخالی |
-| `image_url` | `VARCHAR(2048)` | URL امن HTTPS یا مسیر محلی؛ در Sprint 4 به metadata رسانه متصل می‌شود |
+| `image_url` | `VARCHAR(2048)` | URL امن HTTPS یا مسیر محلی |
+| `image_media_id` | `CHAR(36)` | FK اختیاری به `media_files.id` |
 | `sort_order` | `INT` | NOT NULL، پیش‌فرض 0 |
 | `is_active` | `TINYINT(1)` | NOT NULL، پیش‌فرض 1 |
 | `created_at` / `updated_at` | `DATETIME(6)` | UTC |
@@ -96,7 +97,8 @@ Index فعلی: `(is_active, sort_order, created_at)`. حذف دسته‌ای ک
 | `name_fa` / `name_en` | `VARCHAR(180)` | حداقل یکی غیرخالی |
 | `description_fa` / `description_en` | `TEXT` | مقدار خالی مجاز |
 | `price` | `DECIMAL(12,2)` | Nullable، غیرمنفی |
-| `image_url` | `VARCHAR(2048)` | URL امن HTTPS یا مسیر محلی؛ در Sprint 4 به metadata رسانه متصل می‌شود |
+| `image_url` | `VARCHAR(2048)` | URL امن HTTPS یا مسیر محلی |
+| `image_media_id` | `CHAR(36)` | FK اختیاری به `media_files.id` |
 | `variants_json` | `LONGTEXT` | JSON Array؛ هر Variant نام فارسی/انگلیسی و قیمت غیرمنفی دارد |
 | `is_available` | `TINYINT(1)` | وضعیت موجودی/ارائه |
 | `is_active` | `TINYINT(1)` | فعال بودن در منو |
@@ -118,8 +120,10 @@ Indexهای فعلی: `(category_id, is_active, sort_order, created_at)` و `(is
 | `cafe_name_fa`, `cafe_name_en` | `VARCHAR(160)` | نام کافه |
 | `tagline_fa`, `tagline_en` | `VARCHAR(240)` | شعار |
 | `address_fa`, `address_en` | `VARCHAR(400)` | آدرس |
-| `logo_url`, `hero_image_url`, `hero_video_url` | `VARCHAR(2048)` | مسیر محلی یا HTTPS؛ فایل آپلودی در Sprint 4 با Media metadata مرتبط می‌شود |
+| `logo_url`, `hero_image_url`, `hero_video_url` | `VARCHAR(2048)` | مسیر محلی یا HTTPS |
 | `gallery_image_1_url`, `gallery_image_2_url` | `VARCHAR(2048)` | مسیر محلی یا HTTPS |
+| `logo_media_id`, `hero_image_media_id`, `hero_video_media_id` | `CHAR(36)` | FK اختیاری به Media با نوع متناظر |
+| `gallery_image_1_media_id`, `gallery_image_2_media_id` | `CHAR(36)` | FK اختیاری به Media از نوع image |
 | `currency` | `VARCHAR(16)` | برچسب واحد پول |
 | `default_language` | `VARCHAR(2)` | فقط `fa` یا `en` |
 | `show_prices` | `TINYINT(1)` | نمایش قیمت |
@@ -139,16 +143,17 @@ Indexهای فعلی: `(category_id, is_active, sort_order, created_at)` و `(is
 | `stored_name` | `VARCHAR(120)` | نام تصادفی و یکتا روی دیسک |
 | `relative_path` | `VARCHAR(500)` | مسیر نسبی داخل `uploads/` |
 | `public_url` | `VARCHAR(2048)` | مسیر عمومی محلی؛ URL مطلق ترجیح داده نمی‌شود |
-| `media_type` | `VARCHAR(20)` | `image`, `video`, `font`, `document` |
+| `media_type` | `VARCHAR(20)` | `image`, `video` یا `font` |
 | `mime_type` | `VARCHAR(120)` | MIME تشخیص‌داده‌شده با `finfo` |
 | `extension` | `VARCHAR(12)` | پسوند Allowlist شده |
 | `file_size` | `BIGINT UNSIGNED` | حجم بایت |
 | `sha256` | `CHAR(64)` | checksum |
-| `width` / `height` | `INT UNSIGNED` | برای تصویر/ویدیو در صورت دسترسی |
+| `width` / `height` | `INT UNSIGNED` | ابعاد تصویر در صورت دسترسی |
 | `uploaded_by` | `CHAR(36)` | FK به مدیر |
 | `created_at` | `DATETIME(6)` | UTC |
+| `deleted_at` | `DATETIME(6)` | Nullable؛ حذف نرم |
 
-این جدول در Sprint 4 ساخته می‌شود. Index: `(media_type, created_at)` و Unique روی `relative_path` و `stored_name`. مسیر واقعی هرگز از نام فایل ارسالی کاربر ساخته نمی‌شود.
+Index: `(media_type, created_at)` و Unique روی `relative_path` و `stored_name`. مسیر واقعی هرگز از نام فایل ارسالی کاربر ساخته نمی‌شود. حذف رسانه نرم است و فایل فیزیکی نگه داشته می‌شود تا Snapshot عمومی یا Revision تاریخی دچار لینک شکسته نشود.
 
 ### ۳.۷ `public_menu`
 

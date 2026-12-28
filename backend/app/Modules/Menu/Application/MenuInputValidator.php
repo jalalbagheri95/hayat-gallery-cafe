@@ -22,6 +22,7 @@ final class MenuInputValidator
             'name_fa' => $nameFa,
             'name_en' => $nameEn,
             'image_url' => $this->url($input['image_url'] ?? null, 'image_url'),
+            'image_media_id' => $this->mediaId($input['image_media_id'] ?? null, 'image_media_id'),
             'sort_order' => $this->integer($input['sort_order'] ?? 0, 'sort_order', 0, 1_000_000),
             'is_active' => $this->boolean($input['is_active'] ?? true, 'is_active'),
         ];
@@ -74,6 +75,7 @@ final class MenuInputValidator
             'description_en' => $this->text($input, 'description_en', 5000),
             'price' => $this->price($input['price'] ?? null, 'price', true),
             'image_url' => $this->url($input['image_url'] ?? null, 'image_url'),
+            'image_media_id' => $this->mediaId($input['image_media_id'] ?? null, 'image_media_id'),
             'variants' => $variants,
             'is_available' => $this->boolean($input['is_available'] ?? true, 'is_available'),
             'is_active' => $this->boolean($input['is_active'] ?? true, 'is_active'),
@@ -102,10 +104,15 @@ final class MenuInputValidator
             'address_fa' => $this->text($input, 'address_fa', 400),
             'address_en' => $this->text($input, 'address_en', 400),
             'logo_url' => $this->url($input['logo_url'] ?? '', 'logo_url') ?? '',
+            'logo_media_id' => $this->mediaId($input['logo_media_id'] ?? null, 'logo_media_id'),
             'hero_image_url' => $this->url($input['hero_image_url'] ?? '', 'hero_image_url') ?? '',
+            'hero_image_media_id' => $this->mediaId($input['hero_image_media_id'] ?? null, 'hero_image_media_id'),
             'hero_video_url' => $this->url($input['hero_video_url'] ?? '', 'hero_video_url') ?? '',
+            'hero_video_media_id' => $this->mediaId($input['hero_video_media_id'] ?? null, 'hero_video_media_id'),
             'gallery_image_1_url' => $this->url($input['gallery_image_1_url'] ?? '', 'gallery_image_1_url') ?? '',
+            'gallery_image_1_media_id' => $this->mediaId($input['gallery_image_1_media_id'] ?? null, 'gallery_image_1_media_id'),
             'gallery_image_2_url' => $this->url($input['gallery_image_2_url'] ?? '', 'gallery_image_2_url') ?? '',
+            'gallery_image_2_media_id' => $this->mediaId($input['gallery_image_2_media_id'] ?? null, 'gallery_image_2_media_id'),
             'currency' => $this->text($input, 'currency', 16),
             'default_language' => $language,
             'show_prices' => $this->boolean($input['show_prices'] ?? true, 'show_prices'),
@@ -314,6 +321,17 @@ final class MenuInputValidator
     {
         if (!is_bool($value)) {
             throw new HttpException(422, 'invalid_boolean', sprintf('Field %s must be a boolean.', $key));
+        }
+        return $value;
+    }
+
+    private function mediaId(mixed $value, string $key): ?string
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+        if (!is_string($value) || !Uuid::isValid($value)) {
+            throw new HttpException(422, 'invalid_media_id', sprintf('Field %s must be a valid media ID.', $key));
         }
         return $value;
     }

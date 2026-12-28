@@ -17,12 +17,13 @@ final class MenuRepository
     /** @return list<array<string, mixed>> */
     public function categories(): array
     {
-        $rows = $this->connection->query('SELECT id, name_fa, name_en, image_url, sort_order, is_active, created_at FROM menu_categories ORDER BY sort_order ASC, created_at ASC')->fetchAll();
+        $rows = $this->connection->query('SELECT id, name_fa, name_en, image_url, image_media_id, sort_order, is_active, created_at FROM menu_categories ORDER BY sort_order ASC, created_at ASC')->fetchAll();
         return array_map(static fn (array $row): array => [
             'id' => (string) $row['id'],
             'name_fa' => (string) $row['name_fa'],
             'name_en' => (string) $row['name_en'],
             'image_url' => $row['image_url'] === null ? null : (string) $row['image_url'],
+            'image_media_id' => $row['image_media_id'] === null ? null : (string) $row['image_media_id'],
             'sort_order' => (int) $row['sort_order'],
             'is_active' => (bool) $row['is_active'],
             'created_at' => (string) $row['created_at'],
@@ -32,7 +33,7 @@ final class MenuRepository
     /** @return list<array<string, mixed>> */
     public function products(): array
     {
-        $rows = $this->connection->query('SELECT id, category_id, name_fa, name_en, description_fa, description_en, price, image_url, variants_json, is_available, is_active, is_featured, sort_order, created_at FROM menu_products ORDER BY sort_order ASC, created_at ASC')->fetchAll();
+        $rows = $this->connection->query('SELECT id, category_id, name_fa, name_en, description_fa, description_en, price, image_url, image_media_id, variants_json, is_available, is_active, is_featured, sort_order, created_at FROM menu_products ORDER BY sort_order ASC, created_at ASC')->fetchAll();
         return array_map(static function (array $row): array {
             $variants = json_decode((string) $row['variants_json'], true, 64, JSON_THROW_ON_ERROR);
             return [
@@ -44,6 +45,7 @@ final class MenuRepository
                 'description_en' => (string) $row['description_en'],
                 'price' => $row['price'] === null ? null : (float) $row['price'],
                 'image_url' => $row['image_url'] === null ? null : (string) $row['image_url'],
+                'image_media_id' => $row['image_media_id'] === null ? null : (string) $row['image_media_id'],
                 'variants' => is_array($variants) ? $variants : [],
                 'is_available' => (bool) $row['is_available'],
                 'is_active' => (bool) $row['is_active'],
@@ -72,10 +74,15 @@ final class MenuRepository
             'address_fa' => (string) $row['address_fa'],
             'address_en' => (string) $row['address_en'],
             'logo_url' => (string) $row['logo_url'],
+            'logo_media_id' => $row['logo_media_id'] === null ? null : (string) $row['logo_media_id'],
             'hero_image_url' => (string) $row['hero_image_url'],
+            'hero_image_media_id' => $row['hero_image_media_id'] === null ? null : (string) $row['hero_image_media_id'],
             'hero_video_url' => (string) $row['hero_video_url'],
+            'hero_video_media_id' => $row['hero_video_media_id'] === null ? null : (string) $row['hero_video_media_id'],
             'gallery_image_1_url' => (string) $row['gallery_image_1_url'],
+            'gallery_image_1_media_id' => $row['gallery_image_1_media_id'] === null ? null : (string) $row['gallery_image_1_media_id'],
             'gallery_image_2_url' => (string) $row['gallery_image_2_url'],
+            'gallery_image_2_media_id' => $row['gallery_image_2_media_id'] === null ? null : (string) $row['gallery_image_2_media_id'],
             'currency' => (string) $row['currency'],
             'default_language' => (string) $row['default_language'],
             'show_prices' => (bool) $row['show_prices'],
@@ -124,7 +131,7 @@ final class MenuRepository
     {
         $id = Uuid::v4();
         $statement = $this->connection->prepare(
-            'INSERT INTO menu_categories (id, name_fa, name_en, image_url, sort_order, is_active) VALUES (:id, :name_fa, :name_en, :image_url, :sort_order, :is_active)',
+            'INSERT INTO menu_categories (id, name_fa, name_en, image_url, image_media_id, sort_order, is_active) VALUES (:id, :name_fa, :name_en, :image_url, :image_media_id, :sort_order, :is_active)',
         );
         $statement->execute(['id' => $id, ...$data, 'is_active' => $data['is_active'] ? 1 : 0]);
         return $this->findCategory($id) ?? throw new \RuntimeException('Created category could not be read.');
@@ -137,7 +144,7 @@ final class MenuRepository
             throw new HttpException(404, 'category_not_found', 'Category was not found.');
         }
         $statement = $this->connection->prepare(
-            'UPDATE menu_categories SET name_fa = :name_fa, name_en = :name_en, image_url = :image_url, sort_order = :sort_order, is_active = :is_active WHERE id = :id',
+            'UPDATE menu_categories SET name_fa = :name_fa, name_en = :name_en, image_url = :image_url, image_media_id = :image_media_id, sort_order = :sort_order, is_active = :is_active WHERE id = :id',
         );
         $statement->execute(['id' => $id, ...$data, 'is_active' => $data['is_active'] ? 1 : 0]);
         return $this->findCategory($id) ?? throw new \RuntimeException('Updated category could not be read.');
@@ -161,10 +168,10 @@ final class MenuRepository
         $id = Uuid::v4();
         $statement = $this->connection->prepare(<<<'SQL'
 INSERT INTO menu_products (
-    id, category_id, name_fa, name_en, description_fa, description_en, price, image_url, variants_json,
+    id, category_id, name_fa, name_en, description_fa, description_en, price, image_url, image_media_id, variants_json,
     is_available, is_active, is_featured, sort_order
 ) VALUES (
-    :id, :category_id, :name_fa, :name_en, :description_fa, :description_en, :price, :image_url, :variants_json,
+    :id, :category_id, :name_fa, :name_en, :description_fa, :description_en, :price, :image_url, :image_media_id, :variants_json,
     :is_available, :is_active, :is_featured, :sort_order
 )
 SQL);
@@ -182,7 +189,7 @@ SQL);
 UPDATE menu_products SET
     category_id = :category_id, name_fa = :name_fa, name_en = :name_en,
     description_fa = :description_fa, description_en = :description_en,
-    price = :price, image_url = :image_url, variants_json = :variants_json,
+    price = :price, image_url = :image_url, image_media_id = :image_media_id, variants_json = :variants_json,
     is_available = :is_available, is_active = :is_active, is_featured = :is_featured,
     sort_order = :sort_order
 WHERE id = :id
@@ -208,8 +215,11 @@ UPDATE menu_settings SET
     cafe_name_fa = :cafe_name_fa, cafe_name_en = :cafe_name_en,
     tagline_fa = :tagline_fa, tagline_en = :tagline_en,
     address_fa = :address_fa, address_en = :address_en,
-    logo_url = :logo_url, hero_image_url = :hero_image_url, hero_video_url = :hero_video_url,
-    gallery_image_1_url = :gallery_image_1_url, gallery_image_2_url = :gallery_image_2_url,
+    logo_url = :logo_url, logo_media_id = :logo_media_id,
+    hero_image_url = :hero_image_url, hero_image_media_id = :hero_image_media_id,
+    hero_video_url = :hero_video_url, hero_video_media_id = :hero_video_media_id,
+    gallery_image_1_url = :gallery_image_1_url, gallery_image_1_media_id = :gallery_image_1_media_id,
+    gallery_image_2_url = :gallery_image_2_url, gallery_image_2_media_id = :gallery_image_2_media_id,
     currency = :currency, default_language = :default_language, show_prices = :show_prices,
     design_json = :design_json
 WHERE id = 1
@@ -319,7 +329,7 @@ SQL);
     /** @return array<string, mixed>|null */
     private function findCategory(string $id): ?array
     {
-        $statement = $this->connection->prepare('SELECT id, name_fa, name_en, image_url, sort_order, is_active, created_at FROM menu_categories WHERE id = :id LIMIT 1');
+        $statement = $this->connection->prepare('SELECT id, name_fa, name_en, image_url, image_media_id, sort_order, is_active, created_at FROM menu_categories WHERE id = :id LIMIT 1');
         $statement->execute(['id' => $id]);
         $row = $statement->fetch();
         if (!is_array($row)) {
@@ -328,6 +338,7 @@ SQL);
         return [
             'id' => (string) $row['id'], 'name_fa' => (string) $row['name_fa'], 'name_en' => (string) $row['name_en'],
             'image_url' => $row['image_url'] === null ? null : (string) $row['image_url'],
+            'image_media_id' => $row['image_media_id'] === null ? null : (string) $row['image_media_id'],
             'sort_order' => (int) $row['sort_order'], 'is_active' => (bool) $row['is_active'], 'created_at' => (string) $row['created_at'],
         ];
     }
@@ -335,7 +346,7 @@ SQL);
     /** @return array<string, mixed>|null */
     private function findProduct(string $id): ?array
     {
-        $statement = $this->connection->prepare('SELECT id, category_id, name_fa, name_en, description_fa, description_en, price, image_url, variants_json, is_available, is_active, is_featured, sort_order, created_at FROM menu_products WHERE id = :id LIMIT 1');
+        $statement = $this->connection->prepare('SELECT id, category_id, name_fa, name_en, description_fa, description_en, price, image_url, image_media_id, variants_json, is_available, is_active, is_featured, sort_order, created_at FROM menu_products WHERE id = :id LIMIT 1');
         $statement->execute(['id' => $id]);
         $row = $statement->fetch();
         if (!is_array($row)) {
@@ -348,6 +359,7 @@ SQL);
             'description_fa' => (string) $row['description_fa'], 'description_en' => (string) $row['description_en'],
             'price' => $row['price'] === null ? null : (float) $row['price'],
             'image_url' => $row['image_url'] === null ? null : (string) $row['image_url'],
+            'image_media_id' => $row['image_media_id'] === null ? null : (string) $row['image_media_id'],
             'variants' => is_array($variants) ? $variants : [], 'is_available' => (bool) $row['is_available'],
             'is_active' => (bool) $row['is_active'], 'is_featured' => (bool) $row['is_featured'],
             'sort_order' => (int) $row['sort_order'], 'created_at' => (string) $row['created_at'],
@@ -366,6 +378,7 @@ SQL);
             'description_en' => $data['description_en'],
             'price' => $data['price'],
             'image_url' => $data['image_url'],
+            'image_media_id' => $data['image_media_id'],
             'variants_json' => json_encode($data['variants'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR),
             'is_available' => $data['is_available'] ? 1 : 0,
             'is_active' => $data['is_active'] ? 1 : 0,

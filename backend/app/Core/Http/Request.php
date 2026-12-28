@@ -10,6 +10,8 @@ final class Request
      * @param array<string, string> $headers
      * @param array<string, mixed> $query
      * @param array<string, mixed>|null $json
+     * @param array<string, mixed> $form
+     * @param array<string, mixed> $files
      */
     public function __construct(
         public readonly string $method,
@@ -17,10 +19,12 @@ final class Request
         public readonly array $headers = [],
         public readonly array $query = [],
         public readonly ?array $json = null,
+        public readonly array $form = [],
+        public readonly array $files = [],
     ) {
     }
 
-    public static function fromGlobals(int $maxBytes = 2_097_152): self
+    public static function fromGlobals(int $maxBytes = 2_097_152, int $maxUploadBytes = 62_914_560): self
     {
         $method = strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET');
         $uri = $_SERVER['REQUEST_URI'] ?? '/';
@@ -48,36 +52,45 @@ final class Request
         }
 
         $json = null;
+        $form = [];
+        $files = [];
+        $contentType = strtolower($headers['content-type'] ?? '');
+        $isMultipart = str_starts_with($contentType, 'multipart/form-data');
+        $requestLimit = $isMultipart ? $maxUploadBytes : $maxBytes;
         $contentLength = (int) ($_SERVER['CONTENT_LENGTH'] ?? 0);
-        if ($contentLength > $maxBytes) {
+        if ($contentLength > $requestLimit) {
             throw new HttpException(413, 'request_too_large', 'Request body exceeds the configured limit.');
         }
 
         if (in_array($method, ['POST', 'PUT', 'PATCH'], true)) {
-            $raw = file_get_contents('php://input');
-            if (!is_string($raw)) {
-                throw new HttpException(400, 'invalid_request_body', 'Request body could not be read.');
-            }
-            if (strlen($raw) > $maxBytes) {
-                throw new HttpException(413, 'request_too_large', 'Request body exceeds the configured limit.');
-            }
-            if (trim($raw) !== '') {
-                $contentType = strtolower($headers['content-type'] ?? '');
-                if (!str_contains($contentType, 'application/json')) {
-                    throw new HttpException(415, 'unsupported_media_type', 'This endpoint expects application/json.');
+            if ($isMultipart) {
+                $form = $_POST;
+                $files = $_FILES;
+            } else {
+                $raw = file_get_contents('php://input');
+                if (!is_string($raw)) {
+                    throw new HttpException(400, 'invalid_request_body', 'Request body could not be read.');
                 }
-                try {
-                    $decoded = json_decode($raw, true, 64, JSON_THROW_ON_ERROR);
-                } catch (\JsonException) {
-                    throw new HttpException(400, 'invalid_json', 'Request body contains invalid JSON.');
+                if (strlen($raw) > $maxBytes) {
+                    throw new HttpException(413, 'request_too_large', 'Request body exceeds the configured limit.');
                 }
-                if (!is_array($decoded)) {
-                    throw new HttpException(400, 'invalid_json_shape', 'JSON request body must be an object or array.');
+                if (trim($raw) !== '') {
+                    if (!str_contains($contentType, 'application/json')) {
+                        throw new HttpException(415, 'unsupported_media_type', 'This endpoint expects application/json or multipart/form-data.');
+                    }
+                    try {
+                        $decoded = json_decode($raw, true, 64, JSON_THROW_ON_ERROR);
+                    } catch (\JsonException) {
+                        throw new HttpException(400, 'invalid_json', 'Request body contains invalid JSON.');
+                    }
+                    if (!is_array($decoded)) {
+                        throw new HttpException(400, 'invalid_json_shape', 'JSON request body must be an object or array.');
+                    }
+                    $json = $decoded;
                 }
-                $json = $decoded;
             }
         }
 
-        return new self($method, $path, $headers, $_GET, $json);
+        return new self($method, $path, $headers, $_GET, $json, $form, $files);
     }
 }

@@ -21,6 +21,7 @@ final class Config
                 'debug' => self::environment('APP_DEBUG', 'false') === 'true',
                 'timezone' => 'UTC',
                 'max_request_bytes' => 2 * 1024 * 1024,
+                'max_upload_request_bytes' => 60 * 1024 * 1024,
             ],
             'database' => [
                 'host' => self::environment('DB_HOST', '127.0.0.1'),
@@ -39,6 +40,10 @@ final class Config
                 'login_max_attempts' => 5,
                 'login_window_seconds' => 900,
                 'login_block_seconds' => 900,
+            ],
+            'media' => [
+                'upload_root' => rtrim(dirname($configDirectory), DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . 'uploads',
+                'public_base_url' => '/uploads',
             ],
         ];
 

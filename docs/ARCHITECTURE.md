@@ -82,6 +82,7 @@ hayat-gallery-cafe/
 │   │   └── Modules/
 │   ├── config/
 │   ├── database/migrations/
+│   ├── uploads/.htaccess       # قواعد جلوگیری از اجرای اسکریپت
 │   └── tests/
 ├── docs/                         # مستندات توسعه؛ export-ignore
 ├── design-preview/               # پیش‌نمایش مستقل فعلی
@@ -120,8 +121,7 @@ public_html/
 └── uploads/
     ├── images/
     ├── videos/
-    ├── fonts/
-    └── documents/
+    └── fonts/
 ```
 
 این ساختار یک طرح هدف است و نام مسیرها پیش از اولین Release با پیاده‌سازی واقعی هماهنگ می‌شود. تمام فایل‌های موردنیاز برنامه در `public_html` می‌مانند، اما `app/`, `config/`, `database/` و `storage/` از دسترسی مستقیم HTTP مسدود می‌شوند. دسترسی فایل‌سیستم با کمترین Permission لازم تنظیم می‌شود.
@@ -131,6 +131,7 @@ public_html/
 - غیرفعال‌کردن Directory Listing.
 - رد درخواست مستقیم به `app`, `config`, `database`, `storage`، فایل‌های پیکربندی، Dumpها، لاگ‌ها و فایل‌های موقت.
 - جلوگیری از اجرای PHP، CGI و اسکریپت‌های دیگر در `uploads/`.
+- پوشه‌های `uploads/` برای خواندن عمومی قابل دسترسی‌اند؛ نوشتن فقط برای کاربر PHP/مالک هاست مجاز است. مجوز پیشنهادی دایرکتوری `0755` و فایل `0644` است.
 - فقط مسیرهای تعریف‌شده API به Front Controller هدایت شوند.
 - مسیرهای واقعی فایل و خطاهای داخلی در پاسخ HTTP افشا نشوند.
 - اگر میزبان `.htaccess` را نادیده بگیرد یا امکان اعمال قواعد معادل را ندهد، نصب تا رفع مشکل مجاز نیست.
@@ -235,6 +236,7 @@ ModuleName/
 | GET | `/admin/revisions/{id}` | مشاهده Snapshot یک نسخه |
 | POST | `/admin/revisions/{id}/restore` | کپی نسخه قدیمی به Draft |
 | POST | `/admin/media` | آپلود رسانه |
+| GET | `/admin/media` | فهرست رسانه‌های فعال با فیلتر نوع |
 | DELETE | `/admin/media/{id}` | حذف رسانه پس از بررسی وابستگی |
 | GET | `/admin/system` | نسخه و وضعیت سیستم |
 | POST | `/admin/system/update/check` | بررسی Release جدید |
@@ -270,6 +272,7 @@ ModuleName/
 - PDO Prepared Statements، محدودیت طول و نوع ورودی، جلوگیری از Mass Assignment.
 - Escape خروجی و سیاست مجاز URL؛ رد `javascript:`, `data:` نامجاز و URLهای ناخواسته.
 - اعتبارسنجی Upload با `finfo`، allowlist فرمت و پسوند، نام تصادفی، محدودیت حجم و رد فایل اجرایی.
+- رسانه‌ها در `public_html/uploads/{images,videos,fonts}/YYYY/MM/` ذخیره می‌شوند؛ نام فایل روی دیسک UUID است و `.htaccess` اجرای اسکریپت و Directory Listing را می‌بندد.
 - HTTPS، Security Headers، جلوگیری از Clickjacking، عدم افشای Stack Trace و Secret.
 - ثبت Audit برای Login، تغییر رمز، CRUD حساس، Publish، Restore، Update و Backup/Restore.
 - کلید خصوصی Release خارج از هاست و خارج از Repository نگهداری می‌شود.

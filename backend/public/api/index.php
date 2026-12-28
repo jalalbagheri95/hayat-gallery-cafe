@@ -29,7 +29,10 @@ if ($bootstrapFile === null) {
 $config = require $bootstrapFile;
 
 try {
-    $request = Request::fromGlobals((int) $config->get('app.max_request_bytes', 2_097_152));
+    $request = Request::fromGlobals(
+        (int) $config->get('app.max_request_bytes', 2_097_152),
+        (int) $config->get('app.max_upload_request_bytes', 62_914_560),
+    );
     (new Kernel($config))->handle($request)->send();
 } catch (HttpException $error) {
     Response::json([

@@ -12,6 +12,7 @@ use Hayat\Core\Http\Response;
 use Hayat\Core\Http\Router;
 use Hayat\Core\Security\SessionManager;
 use Hayat\Core\Support\Uuid;
+use Hayat\Modules\Media\Application\MediaFileInspector;
 use Hayat\Modules\Menu\Application\MenuInputValidator;
 
 $config = require dirname(__DIR__) . '/app/bootstrap.php';
@@ -80,6 +81,8 @@ $authMigration = require dirname(__DIR__) . '/database/migrations/20261228000200
 $assertTrue($authMigration instanceof MigrationInterface, 'Auth migration should implement the migration contract');
 $menuMigration = require dirname(__DIR__) . '/database/migrations/20261228000300_create_menu_draft_tables.php';
 $assertTrue($menuMigration instanceof MigrationInterface, 'Menu migration should implement the migration contract');
+$mediaMigration = require dirname(__DIR__) . '/database/migrations/20261228000400_create_media_storage.php';
+$assertTrue($mediaMigration instanceof MigrationInterface, 'Media migration should implement the migration contract');
 
 $sessionConfig = new Config([
     'app' => ['environment' => 'development'],
@@ -142,6 +145,12 @@ $adminDraft = $authKernel->handle(new Request('GET', '/api/v1/admin/draft'));
 $assertSame(401, $adminDraft->status, 'Draft API should reject anonymous users');
 $adminWrite = $authKernel->handle(new Request('POST', '/api/v1/admin/categories', ['content-type' => 'application/json'], [], ['name_fa' => 'دسته']));
 $assertSame(401, $adminWrite->status, 'Draft writes should reject anonymous users before database access');
+$mediaList = $authKernel->handle(new Request('GET', '/api/v1/admin/media'));
+$assertSame(401, $mediaList->status, 'Media library should reject anonymous users');
+$mediaUpload = $authKernel->handle(new Request('POST', '/api/v1/admin/media'));
+$assertSame(401, $mediaUpload->status, 'Media upload should reject anonymous users');
+$mediaDelete = $authKernel->handle(new Request('DELETE', '/api/v1/admin/media/00000000-0000-4000-8000-000000000001'));
+$assertSame(401, $mediaDelete->status, 'Media deletion should reject anonymous users');
 $publicMenuUnavailable = $authKernel->handle(new Request('GET', '/api/v1/menu'));
 $assertSame(503, $publicMenuUnavailable->status, 'Public menu API should report unavailable database as 503');
 
@@ -166,6 +175,12 @@ try {
     throw new RuntimeException('Encoded path traversal should be rejected.');
 } catch (HttpException $error) {
     $assertSame('invalid_media_url', $error->errorCode, 'Encoded path traversal should be rejected');
+}
+try {
+    $validator->category(['name_fa' => 'bad', 'image_media_id' => 'not-a-uuid']);
+    throw new RuntimeException('Invalid media ID should be rejected.');
+} catch (HttpException $error) {
+    $assertSame('invalid_media_id', $error->errorCode, 'Media ID should be validated as UUID');
 }
 
 $categoryId = Uuid::v4();
@@ -217,5 +232,73 @@ try {
 } catch (HttpException $error) {
     $assertSame('unknown_design_setting', $error->errorCode, 'Unknown design settings should be rejected');
 }
+
+$inspector = new MediaFileInspector();
+$temporaryFiles = [];
+$makeTemporaryFile = static function (string $bytes) use (&$temporaryFiles): string {
+    $path = tempnam(sys_get_temp_dir(), 'hayat-media-test-');
+    if (!is_string($path)) {
+        throw new RuntimeException('Could not create a media test file.');
+    }
+    file_put_contents($path, $bytes);
+    $temporaryFiles[] = $path;
+    return $path;
+};
+try {
+    $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADUlEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC', true);
+    if (!is_string($png)) {
+        throw new RuntimeException('PNG test fixture could not be decoded.');
+    }
+    $imageInfo = $inspector->inspect($makeTemporaryFile($png), 'image');
+    $assertSame('png', $imageInfo['extension'], 'Image inspector should detect PNG by content');
+    $assertSame(1, $imageInfo['width'], 'Image inspector should return image dimensions');
+    $mp4Info = $inspector->inspect($makeTemporaryFile("\0\0\0\x18ftypisom\0\0\0\0"), 'video');
+    $assertSame('mp4', $mp4Info['extension'], 'Video inspector should detect MP4 signature');
+    $webmInfo = $inspector->inspect($makeTemporaryFile("\x1A\x45\xDF\xA3\x93\x42\x86\x81\x01"), 'video');
+    $assertSame('webm', $webmInfo['extension'], 'Video inspector should detect WebM signature');
+    $fontInfo = $inspector->inspect($makeTemporaryFile('wOF2' . str_repeat("\0", 20)), 'font');
+    $assertSame('woff2', $fontInfo['extension'], 'Font inspector should detect WOFF2 signature');
+    try {
+        $inspector->inspect($makeTemporaryFile('<?php echo "not an image";'), 'image');
+        throw new RuntimeException('Executable content should not be accepted as an image.');
+    } catch (HttpException $error) {
+        $assertSame('invalid_image', $error->errorCode, 'Executable content should be rejected as an image');
+    }
+    try {
+        $inspector->inspect($makeTemporaryFile(str_repeat('x', 5_242_881)), 'image');
+        throw new RuntimeException('Oversized image should be rejected.');
+    } catch (HttpException $error) {
+        $assertSame(413, $error->status, 'Oversized image should return 413');
+    }
+} finally {
+    foreach ($temporaryFiles as $path) {
+        @unlink($path);
+    }
+}
+
+$assertTrue(str_ends_with((string) $config->get('media.upload_root'), '/backend/uploads'), 'Default upload root should resolve to the project uploads directory');
+
+$oldServer = $_SERVER;
+$oldPost = $_POST;
+$oldFiles = $_FILES;
+$_SERVER['REQUEST_METHOD'] = 'POST';
+$_SERVER['REQUEST_URI'] = '/api/v1/admin/media';
+$_SERVER['CONTENT_TYPE'] = 'multipart/form-data; boundary=test-boundary';
+$_SERVER['CONTENT_LENGTH'] = '120';
+$_POST = ['kind' => 'image'];
+$_FILES = ['file' => ['name' => 'photo.png', 'tmp_name' => '/tmp/upload', 'error' => UPLOAD_ERR_OK, 'size' => 10]];
+$multipartRequest = Request::fromGlobals(2_097_152, 200);
+$assertSame('image', $multipartRequest->form['kind'], 'Request should parse multipart form fields');
+$assertSame('photo.png', $multipartRequest->files['file']['name'], 'Request should expose uploaded file metadata');
+$_SERVER['CONTENT_LENGTH'] = '201';
+try {
+    Request::fromGlobals(2_097_152, 200);
+    throw new RuntimeException('Oversized multipart request should be rejected.');
+} catch (HttpException $error) {
+    $assertSame(413, $error->status, 'Oversized multipart request should return 413');
+}
+$_SERVER = $oldServer;
+$_POST = $oldPost;
+$_FILES = $oldFiles;
 
 fwrite(STDOUT, sprintf("PASS: %d backend foundation assertions\n", $assertions));

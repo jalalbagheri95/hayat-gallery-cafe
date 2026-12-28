@@ -14,6 +14,7 @@ use Hayat\Core\Support\Uuid;
 use Hayat\Modules\Auth\Infrastructure\AdminUserRepository;
 use Hayat\Modules\Menu\Application\MenuInputValidator;
 use Hayat\Modules\Menu\Infrastructure\MenuRepository;
+use Hayat\Modules\Media\Infrastructure\MediaRepository;
 use PDO;
 
 final class MenuController
@@ -53,7 +54,8 @@ final class MenuController
     public function createCategory(Request $request): Response
     {
         $this->requireMutation($request);
-        $category = $this->repository()->createCategory($this->validator->category($this->body($request)));
+        $data = $this->resolveMedia($this->validator->category($this->body($request)), 'image_media_id', 'image_url', 'image');
+        $category = $this->repository()->createCategory($data);
         return $this->success($category, 201);
     }
 
@@ -62,7 +64,8 @@ final class MenuController
     {
         $this->requireMutation($request);
         $id = $this->id($params, 'category');
-        $category = $this->repository()->updateCategory($id, $this->validator->category($this->body($request)));
+        $data = $this->resolveMedia($this->validator->category($this->body($request)), 'image_media_id', 'image_url', 'image');
+        $category = $this->repository()->updateCategory($id, $data);
         return $this->success($category);
     }
 
@@ -94,6 +97,7 @@ final class MenuController
         $this->requireMutation($request);
         $data = $this->validator->product($this->body($request));
         $this->requireProductCategory($data['category_id']);
+        $data = $this->resolveMedia($data, 'image_media_id', 'image_url', 'image');
         return $this->success($this->repository()->createProduct($data), 201);
     }
 
@@ -103,6 +107,7 @@ final class MenuController
         $this->requireMutation($request);
         $data = $this->validator->product($this->body($request));
         $this->requireProductCategory($data['category_id']);
+        $data = $this->resolveMedia($data, 'image_media_id', 'image_url', 'image');
         return $this->success($this->repository()->updateProduct($this->id($params, 'product'), $data));
     }
 
@@ -143,7 +148,17 @@ final class MenuController
     public function updateSettings(Request $request): Response
     {
         $this->requireMutation($request);
-        return $this->success($this->repository()->updateSettings($this->validator->settings($this->body($request))));
+        $data = $this->validator->settings($this->body($request));
+        foreach ([
+            ['logo_media_id', 'logo_url', 'image'],
+            ['hero_image_media_id', 'hero_image_url', 'image'],
+            ['hero_video_media_id', 'hero_video_url', 'video'],
+            ['gallery_image_1_media_id', 'gallery_image_1_url', 'image'],
+            ['gallery_image_2_media_id', 'gallery_image_2_url', 'image'],
+        ] as [$idKey, $urlKey, $kind]) {
+            $data = $this->resolveMedia($data, $idKey, $urlKey, $kind);
+        }
+        return $this->success($this->repository()->updateSettings($data));
     }
 
     private function requireAdmin(): string
@@ -201,6 +216,24 @@ final class MenuController
         if ($categoryId === null || !$this->repository()->categoryExists($categoryId)) {
             throw new HttpException(422, 'product_category_required', 'Choose an existing category for this product.');
         }
+    }
+
+    /** @param array<string, mixed> $data @return array<string, mixed> */
+    private function resolveMedia(array $data, string $idKey, string $urlKey, string $expectedKind): array
+    {
+        $mediaId = $data[$idKey] ?? null;
+        if ($mediaId === null) {
+            return $data;
+        }
+        $media = (new MediaRepository($this->connection()))->findActive((string) $mediaId);
+        if ($media === null) {
+            throw new HttpException(422, 'media_not_available', 'Selected media file is not available.');
+        }
+        if (($media['media_type'] ?? null) !== $expectedKind) {
+            throw new HttpException(422, 'media_type_mismatch', 'Selected media file has the wrong media type.');
+        }
+        $data[$urlKey] = (string) $media['public_url'];
+        return $data;
     }
 
     private function connection(): PDO

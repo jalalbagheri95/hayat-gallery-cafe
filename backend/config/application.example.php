@@ -10,6 +10,7 @@ return [
         'debug' => false,
         'timezone' => 'UTC',
         'max_request_bytes' => 2097152,
+        'max_upload_request_bytes' => 62914560,
     ],
     'database' => [
         'host' => '127.0.0.1',
@@ -28,5 +29,9 @@ return [
         'login_max_attempts' => 5,
         'login_window_seconds' => 900,
         'login_block_seconds' => 900,
+    ],
+    'media' => [
+        'upload_root' => __DIR__ . '/../uploads',
+        'public_base_url' => '/uploads',
     ],
 ];

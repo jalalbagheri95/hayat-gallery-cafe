@@ -8,6 +8,7 @@ use Hayat\Core\Config\Config;
 use Hayat\Core\Database\DatabaseConnection;
 use Hayat\Modules\Auth\Http\AuthController;
 use Hayat\Modules\Menu\Http\MenuController;
+use Hayat\Modules\Media\Http\MediaController;
 
 final class Kernel
 {
@@ -81,6 +82,11 @@ final class Kernel
         $this->router->post('/api/v1/admin/products/bulk-price', [$menu, 'bulkAdjustPrices']);
         $this->router->get('/api/v1/admin/settings', [$menu, 'settings']);
         $this->router->put('/api/v1/admin/settings', [$menu, 'updateSettings']);
+
+        $media = new MediaController($this->config);
+        $this->router->get('/api/v1/admin/media', [$media, 'index']);
+        $this->router->post('/api/v1/admin/media', [$media, 'upload']);
+        $this->router->delete('/api/v1/admin/media/{id}', [$media, 'delete']);
 
         $this->router->get('/api/v1/health', function (): Response {
             try {

@@ -1,0 +1,20 @@
+Options -Indexes -ExecCGI
+RemoveHandler .php .phtml .pht .php3 .php4 .php5 .php7 .php8 .phar .cgi .pl .py .sh
+
+<FilesMatch "(?i)\.(php.*|phtml|pht|phar|cgi|pl|py|sh|shtml)$">
+    Require all denied
+</FilesMatch>
+
+<IfModule mod_mime.c>
+    AddType image/avif .avif
+    AddType video/mp4 .mp4
+    AddType video/webm .webm
+    AddType font/woff2 .woff2
+    AddType font/woff .woff
+    AddType font/ttf .ttf
+    AddType font/otf .otf
+</IfModule>
+
+<IfModule mod_headers.c>
+    Header always set X-Content-Type-Options "nosniff"
+</IfModule>
