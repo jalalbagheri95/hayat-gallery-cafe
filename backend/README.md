@@ -12,6 +12,14 @@ cp backend/config/application.example.php backend/config/local.php
 
 The file must return the same nested array structure as the example. Environment variables `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD`, `APP_ENV` and `APP_DEBUG` can provide defaults; values in `local.php` override them.
 
+Create the separate machine key used only for automatic pre-update/pre-restore backups. It is stored in `config/backup-key.php`, ignored by Git and protected by the config directory rules:
+
+```bash
+php backend/bin/create-backup-key.php
+```
+
+Do not delete this file after setup. It is intentionally excluded from downloadable application backups and should be preserved through server-level backup procedures.
+
 Set `app.environment` to `development` for local HTTP work. Production administrator sessions require HTTPS. Session cookies are HttpOnly and SameSite=Lax, with idle and absolute expiration.
 
 ## Database migrations
@@ -54,7 +62,7 @@ Uploads are stored under `uploads/images|videos|fonts/YYYY/MM/` with UUID filena
 
 The hosting PHP configuration must permit uploads up to 50 MB. Recommended minimums are `file_uploads=On`, `upload_max_filesize=50M`, `post_max_size=60M`, `max_input_time=120`, and a writable upload temporary directory. These values must be confirmed in cPanel for the selected PHP 8.3+ runtime.
 
-The release updater needs either the PHP cURL extension or `allow_url_fopen=On` to download signed release assets over HTTPS. TLS certificate and hostname verification remain enabled.
+The release updater needs either the PHP cURL extension or `allow_url_fopen=On` to download signed release assets over HTTPS. TLS certificate and hostname verification remain enabled. Full backup/restore uses PHP ZIP and OpenSSL support; passphrase-protected `.hpb` files are separate from the machine-key-protected rollback snapshots.
 
 ## Tests and lint
 

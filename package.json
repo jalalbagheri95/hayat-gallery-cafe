@@ -8,6 +8,7 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "test:backend": "php backend/tests/run.php",
+    "test:backend:integration": "npm run build && npm run package:release && php backend/tests/run-api-integration.php && php backend/tests/run-backup-integration.php && php backend/tests/run-update-installation-integration.php",
     "package:release": "node scripts/package-release.mjs",
     "release:sign": "node scripts/sign-release.mjs"
   },

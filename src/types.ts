@@ -255,6 +255,25 @@ export type SystemStatus = {
   update_installation_note: string
 }
 
+export type BackupRecord = {
+  id: number
+  backup_uuid: string
+  file_name: string
+  backup_type: 'manual' | 'pre_update' | 'pre_restore' | 'rollback'
+  encryption_mode: 'passphrase' | 'machine'
+  app_version: string
+  schema_version: number
+  archive_sha256: string
+  file_count: number
+  table_count: number
+  total_bytes: number
+  status: 'creating' | 'ready' | 'restoring' | 'restored' | 'failed'
+  created_at: string
+  completed_at: string | null
+  restored_at: string | null
+  error_code: string | null
+}
+
 export type UpdateCheck = {
   update_id: number
   current_version: string
@@ -307,4 +326,5 @@ export type ReleaseHistoryItem = {
   source: string
   installed_at: string
   installed_by_name: string | null
+  rollback_available: boolean
 }

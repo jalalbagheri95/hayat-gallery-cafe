@@ -57,13 +57,13 @@ final class SystemController
     public function install(Request $request): Response
     {
         $this->requireMutation($request);
-        $this->service()->install($this->positiveInteger($this->body($request)['update_id'] ?? null, 'update_id'));
+        return $this->success($this->service()->install($this->positiveInteger($this->body($request)['update_id'] ?? null, 'update_id')));
     }
 
     public function rollback(Request $request): Response
     {
         $this->requireMutation($request);
-        $this->service()->rollback($this->positiveInteger($this->body($request)['release_id'] ?? null, 'release_id'));
+        return $this->success($this->service()->rollback($this->positiveInteger($this->body($request)['release_id'] ?? null, 'release_id')));
     }
 
     private function requireAdmin(): string

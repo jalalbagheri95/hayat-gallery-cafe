@@ -10,7 +10,7 @@ return [
         'debug' => false,
         'timezone' => 'UTC',
         'max_request_bytes' => 2097152,
-        'max_upload_request_bytes' => 62914560,
+        'max_upload_request_bytes' => 536870912,
     ],
     'database' => [
         'host' => '127.0.0.1',
@@ -34,6 +34,9 @@ return [
         'upload_root' => __DIR__ . '/../uploads',
         'public_base_url' => '/uploads',
     ],
+    'paths' => [
+        'app_root' => dirname(__DIR__),
+    ],
     'updater' => [
         'manifest_url' => 'https://github.com/jalalbagheri95/hayat-gallery-cafe/releases/latest/download/hayat-gallery-cafe.manifest.json',
         'public_key_path' => __DIR__ . '/release-public.pem',
@@ -42,5 +45,15 @@ return [
         'max_archive_uncompressed_bytes' => 536870912,
         'max_archive_entries' => 5000,
         'allowed_hosts' => ['github.com', 'objects.githubusercontent.com', 'release-assets.githubusercontent.com'],
+    ],
+    'backup' => [
+        'root' => __DIR__ . '/../storage/backups',
+        'machine_root' => __DIR__ . '/../storage/update-backups',
+        'temporary_root' => __DIR__ . '/../storage/temporary',
+        'machine_key_path' => __DIR__ . '/backup-key.php',
+        'max_archive_bytes' => 536870912,
+        'max_uncompressed_bytes' => 1073741824,
+        'max_entries' => 20000,
+        'pbkdf2_iterations' => 600000,
     ],
 ];

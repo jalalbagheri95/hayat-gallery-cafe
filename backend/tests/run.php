@@ -15,6 +15,7 @@ use Hayat\Core\Security\SecurityHeaders;
 use Hayat\Core\Support\Uuid;
 use Hayat\Modules\Media\Application\MediaFileInspector;
 use Hayat\Modules\Menu\Application\MenuInputValidator;
+use Hayat\Modules\Backup\Application\BackupCrypto;
 use Hayat\Modules\Updater\Application\ReleaseManifestVerifier;
 use Hayat\Modules\Updater\Application\UpdateArchiveValidator;
 use Hayat\Modules\Updater\Infrastructure\ReleaseHttpClient;
@@ -472,6 +473,42 @@ foreach ($unsafeArchives as [$archivePath, $message, $expectedCode]) {
         $assertSame($expectedCode, $error->errorCode, $message);
     }
 }
+
+$crypto = new BackupCrypto(new Config(['backup' => ['pbkdf2_iterations' => 100000, 'max_archive_bytes' => 1_000_000]]));
+$plainBackupPath = $updaterTemp . DIRECTORY_SEPARATOR . 'backup-payload.zip';
+$encryptedBackupPath = $updaterTemp . DIRECTORY_SEPARATOR . 'backup-payload.hpb';
+$decryptedBackupPath = $updaterTemp . DIRECTORY_SEPARATOR . 'backup-payload-restored.zip';
+$backupPayload = random_bytes(180_013);
+file_put_contents($plainBackupPath, $backupPayload);
+$encryptedMetadata = $crypto->encryptFile($plainBackupPath, $encryptedBackupPath, 'correct horse battery staple');
+$assertTrue($encryptedMetadata['bytes'] > strlen($backupPayload), 'Encrypted backup should include an authenticated header');
+$decryptedMetadata = $crypto->decryptFile($encryptedBackupPath, $decryptedBackupPath, 'correct horse battery staple');
+$assertSame(hash('sha256', $backupPayload), $decryptedMetadata['sha256'], 'Backup encryption/decryption should preserve payload bytes');
+$assertSame($backupPayload, file_get_contents($decryptedBackupPath), 'Backup encryption should support payloads larger than one stream chunk');
+
+$wrongPassphraseRejected = false;
+try {
+    $crypto->decryptFile($encryptedBackupPath, $updaterTemp . DIRECTORY_SEPARATOR . 'wrong-passphrase.zip', 'incorrect horse battery staple');
+} catch (RuntimeException) {
+    $wrongPassphraseRejected = true;
+}
+$assertTrue($wrongPassphraseRejected, 'An incorrect backup passphrase must fail before decryption');
+
+$tamperedBackupPath = $updaterTemp . DIRECTORY_SEPARATOR . 'backup-payload-tampered.hpb';
+copy($encryptedBackupPath, $tamperedBackupPath);
+$tamperHandle = fopen($tamperedBackupPath, 'r+b');
+fseek($tamperHandle, -1, SEEK_END);
+$lastByte = fread($tamperHandle, 1);
+fseek($tamperHandle, -1, SEEK_END);
+fwrite($tamperHandle, chr(ord($lastByte) ^ 0x01));
+fclose($tamperHandle);
+$tamperRejected = false;
+try {
+    $crypto->decryptFile($tamperedBackupPath, $updaterTemp . DIRECTORY_SEPARATOR . 'tampered-output.zip', 'correct horse battery staple');
+} catch (RuntimeException) {
+    $tamperRejected = true;
+}
+$assertTrue($tamperRejected, 'A modified encrypted backup must fail HMAC verification');
 
 foreach (glob($updaterTemp . DIRECTORY_SEPARATOR . '*') ?: [] as $temporaryPath) {
     if (is_file($temporaryPath)) {

@@ -1,4 +1,4 @@
-import type { AdminUser, Category, MenuSettings, MenuSnapshot, Product, ReleaseHistoryItem, Revision, StagedUpdate, SystemStatus, UpdateCheck, UpdateHistoryItem, UploadedMedia } from '../types'
+import type { AdminUser, BackupRecord, Category, MenuSettings, MenuSnapshot, Product, ReleaseHistoryItem, Revision, StagedUpdate, SystemStatus, UpdateCheck, UpdateHistoryItem, UploadedMedia } from '../types'
 
 type ApiEnvelope<T> = {
   data: T
@@ -228,10 +228,41 @@ export const api = {
   },
 
   installUpdate(updateId: number) {
-    return mutate<void>('/admin/system/update/install', 'POST', { update_id: updateId })
+    return mutate<{ update_id: number; version: string; status: string; backup_id: number; installed_file_count: number }>('/admin/system/update/install', 'POST', { update_id: updateId })
   },
 
   rollbackUpdate(releaseId: number) {
-    return mutate<void>('/admin/system/update/rollback', 'POST', { release_id: releaseId })
+    return mutate<{ release_id: number; version: string; status: string; safety_backup_id: number }>('/admin/system/update/rollback', 'POST', { release_id: releaseId })
+  },
+
+  backupHistory() {
+    return request<BackupRecord[]>('/admin/backups')
+  },
+
+  createBackup(passphrase: string) {
+    return mutate<BackupRecord & { file_size: number; sha256: string }>('/admin/backups', 'POST', { passphrase })
+  },
+
+  restoreBackupRecord(id: number, passphrase: string, preserveConfig = true) {
+    return mutate<{ restored_backup_id: number; pre_restore_backup_id: number; app_version: string; schema_version: number }>(
+      `/admin/backups/${id}/restore`, 'POST', { passphrase, preserve_config: preserveConfig },
+    )
+  },
+
+  async restoreBackupUpload(file: File, passphrase: string, preserveConfig = true) {
+    const token = await ensureCsrf()
+    const form = new FormData()
+    form.append('backup_file', file)
+    form.append('passphrase', passphrase)
+    form.append('preserve_config', preserveConfig ? '1' : '0')
+    return request<{ pre_restore_backup_id: number; app_version: string; schema_version: number }>('/admin/backups/restore', {
+      method: 'POST',
+      headers: { 'X-CSRF-Token': token },
+      body: form,
+    })
+  },
+
+  backupDownloadUrl(id: number) {
+    return `${API_ROOT}/admin/backups/${id}/download`
   },
 }

@@ -21,7 +21,7 @@ final class Config
                 'debug' => self::environment('APP_DEBUG', 'false') === 'true',
                 'timezone' => 'UTC',
                 'max_request_bytes' => 2 * 1024 * 1024,
-                'max_upload_request_bytes' => 60 * 1024 * 1024,
+                'max_upload_request_bytes' => 512 * 1024 * 1024,
             ],
             'database' => [
                 'host' => self::environment('DB_HOST', '127.0.0.1'),
@@ -45,6 +45,9 @@ final class Config
                 'upload_root' => rtrim(dirname($configDirectory), DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . 'uploads',
                 'public_base_url' => '/uploads',
             ],
+            'paths' => [
+                'app_root' => rtrim(dirname($configDirectory), DIRECTORY_SEPARATOR),
+            ],
             'updater' => [
                 'manifest_url' => 'https://github.com/jalalbagheri95/hayat-gallery-cafe/releases/latest/download/hayat-gallery-cafe.manifest.json',
                 'public_key_path' => rtrim($configDirectory, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . 'release-public.pem',
@@ -53,6 +56,16 @@ final class Config
                 'max_archive_uncompressed_bytes' => 536870912,
                 'max_archive_entries' => 5000,
                 'allowed_hosts' => ['github.com', 'objects.githubusercontent.com', 'release-assets.githubusercontent.com'],
+            ],
+            'backup' => [
+                'root' => rtrim(dirname($configDirectory), DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . 'storage' . DIRECTORY_SEPARATOR . 'backups',
+                'machine_root' => rtrim(dirname($configDirectory), DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . 'storage' . DIRECTORY_SEPARATOR . 'update-backups',
+                'temporary_root' => rtrim(dirname($configDirectory), DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . 'storage' . DIRECTORY_SEPARATOR . 'temporary',
+                'machine_key_path' => rtrim($configDirectory, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . 'backup-key.php',
+                'max_archive_bytes' => 536870912,
+                'max_uncompressed_bytes' => 1073741824,
+                'max_entries' => 20000,
+                'pbkdf2_iterations' => 600000,
             ],
         ];
 
@@ -63,6 +76,15 @@ final class Config
                 throw new \RuntimeException('The local configuration file must return an array.');
             }
             $values = array_replace_recursive($values, $local);
+        }
+
+        $backupKeyFile = rtrim($configDirectory, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . 'backup-key.php';
+        if (is_file($backupKeyFile)) {
+            $backupKey = require $backupKeyFile;
+            if (!is_array($backupKey) || !is_string($backupKey['key'] ?? null)) {
+                throw new \RuntimeException('The backup key file is invalid.');
+            }
+            $values['backup']['machine_key'] = $backupKey['key'];
         }
 
         return new self($values);

@@ -6,6 +6,8 @@ namespace Hayat\Modules\Updater\Application;
 
 use Hayat\Core\Config\Config;
 use Hayat\Core\Http\HttpException;
+use Hayat\Modules\Backup\Application\BackupService;
+use Hayat\Modules\Backup\Application\MaintenanceLock;
 use Hayat\Modules\Updater\Infrastructure\ReleaseHttpClient;
 use Hayat\Modules\Updater\Infrastructure\UpdateRepository;
 use PDO;
@@ -39,8 +41,10 @@ final class UpdateService
             'php_version' => PHP_VERSION,
             'database_version' => $databaseVersion,
             'release_channel' => 'stable',
-            'update_installation_ready' => false,
-            'update_installation_note' => 'نصب و بازگشت نسخه پس از اتصال Backup کامل در Sprint 9 فعال می‌شود.',
+            'update_installation_ready' => $this->installationReady(),
+            'update_installation_note' => $this->installationReady()
+                ? 'نصب نسخه پس از ایجاد بک‌آپ کامل و اعتبارسنجی بازیابی انجام می‌شود.'
+                : 'کلید داخلی Backup، افزونه ZIP و دسترسی نوشتن به پوشه storage باید آماده باشند.',
         ];
     }
 
@@ -110,25 +114,125 @@ final class UpdateService
             'archive_path' => $relativePath,
             'archive_sha256' => (string) $archive['sha256'],
             'archive_size' => (int) $archive['size'],
-            'installation_ready' => false,
-            'installation_note' => 'بسته دریافت و اعتبارسنجی شد. نصب پس از فعال شدن Backup کامل در Sprint 9 ممکن می‌شود.',
+            'installation_ready' => $this->installationReady(),
+            'installation_note' => $this->installationReady()
+                ? 'بسته اعتبارسنجی شده و آماده نصب است؛ نصب قبل از تغییر فایل‌ها از وضعیت فعلی بک‌آپ می‌گیرد.'
+                : 'برای نصب، کلید داخلی Backup، افزونه ZIP و دسترسی نوشتن به پوشه storage باید آماده باشند.',
         ];
     }
 
-    public function install(int $updateId): never
+    public function install(int $updateId): array
     {
+        if (!$this->installationReady()) {
+            throw new HttpException(503, 'update_installation_unavailable', 'The server is not ready for a safe update. Verify the backup machine key, ZIP extension, and storage permissions.');
+        }
         if ($updateId < 1) {
             throw new HttpException(422, 'invalid_update_id', 'A valid staged update ID is required.');
         }
-        throw new HttpException(503, 'update_backup_provider_unavailable', 'Installing a release is disabled until full pre-update file and database backup/restore is available.');
+        $update = $this->repository->findUpdate($updateId);
+        if (!is_array($update) || $update['status'] !== 'staged') {
+            throw new HttpException(409, 'update_not_staged', 'Only a fully verified staged update can be installed.');
+        }
+        $rawManifest = (string) $update['manifest_json'];
+        $signature = (string) ($update['manifest_signature'] ?? '');
+        if ($signature === '' || !hash_equals((string) $update['manifest_sha256'], hash('sha256', $rawManifest))) {
+            throw new HttpException(409, 'staged_manifest_integrity_failed', 'The staged release manifest or signature is missing or has changed.');
+        }
+        $manifest = $this->verifier->verify($rawManifest, $signature);
+        if ((string) $manifest['version'] !== (string) $update['target_version']) {
+            throw new HttpException(409, 'staged_manifest_version_mismatch', 'The staged release version does not match its verified manifest.');
+        }
+        $this->assertCompatible($manifest);
+        $archivePath = $this->stagedArchivePath($update, $manifest);
+        (new UpdateArchiveValidator($this->config))->validate($archivePath);
+
+        $maintenance = new MaintenanceLock($this->connection);
+        $token = $maintenance->acquire('update');
+        $backupService = new BackupService($this->config, $this->connection, $this->adminId);
+        $backupId = null;
+        $backupRecord = null;
+        try {
+            $backupId = $backupService->createInternalBackup('pre_update', $token);
+            $backupRecord = $backupService->findRecord($backupId);
+            $this->repository->markInstalling($updateId, $backupId);
+            $installedFiles = (new UpdateArchiveInstaller($this->config, $this->connection))->install($archivePath, $manifest);
+            $this->repository->markInstalled($updateId, $manifest, $backupId, $this->adminId);
+            $maintenance->release($token);
+            return [
+                'update_id' => $updateId,
+                'version' => (string) $manifest['version'],
+                'status' => 'installed',
+                'backup_id' => $backupId,
+                'installed_file_count' => count($installedFiles),
+            ];
+        } catch (\Throwable $error) {
+            if ($backupId !== null) {
+                try {
+                    if (!is_array($backupRecord)) throw new \RuntimeException('The pre-update backup record is unavailable.');
+                    $backupService->restoreInternalBackup($backupRecord, $token);
+                    $maintenance->clearAfterVerifiedRestore();
+                    $this->repository->markFailure($updateId, 'update_install_failed', $error->getMessage());
+                } catch (\Throwable $restoreError) {
+                    throw new HttpException(503, 'update_recovery_failed', 'Update failed and automatic recovery could not be verified. The application remains in maintenance mode.');
+                }
+            } else {
+                $maintenance->release($token);
+            }
+            if ($error instanceof HttpException) throw $error;
+            throw new HttpException(500, 'update_install_failed', 'The release could not be installed. The previous files and database were restored.');
+        }
     }
 
-    public function rollback(int $releaseId): never
+    public function rollback(int $releaseId): array
     {
+        if (!$this->installationReady()) {
+            throw new HttpException(503, 'rollback_unavailable', 'The server is not ready for a safe rollback. Verify the backup machine key, ZIP extension, and storage permissions.');
+        }
         if ($releaseId < 1) {
             throw new HttpException(422, 'invalid_release_id', 'A valid release ID is required.');
         }
-        throw new HttpException(503, 'update_backup_provider_unavailable', 'Release rollback is disabled until full backup/restore is available.');
+        $target = $this->repository->rollbackTarget($releaseId);
+        if (!is_array($target) || (int) ($target['backup_id'] ?? 0) < 1) {
+            throw new HttpException(409, 'rollback_backup_unavailable', 'No verified pre-update backup is available for the selected release.');
+        }
+
+        $maintenance = new MaintenanceLock($this->connection);
+        $token = $maintenance->acquire('rollback');
+        $backupService = new BackupService($this->config, $this->connection, $this->adminId);
+        $safetyBackupId = null;
+        $safetyBackupRecord = null;
+        try {
+            $targetBackupRecord = $backupService->findRecord((int) $target['backup_id']);
+            $safetyBackupId = $backupService->createInternalBackup('pre_restore', $token);
+            $safetyBackupRecord = $backupService->findRecord($safetyBackupId);
+            $backupHistory = $backupService->recordsForRecovery();
+            $systemHistory = $this->repository->captureSystemHistory();
+            $backupService->restoreInternalBackup($targetBackupRecord, $token);
+            $backupService->restoreRecordsForRecovery($backupHistory);
+            $this->repository->restoreSystemHistory($systemHistory);
+            $this->repository->recordRollback($target, $this->adminId, $safetyBackupId);
+            $maintenance->clearAfterVerifiedRestore();
+            return [
+                'release_id' => $releaseId,
+                'version' => (string) $target['version'],
+                'status' => 'rolled_back',
+                'safety_backup_id' => $safetyBackupId,
+            ];
+        } catch (\Throwable $error) {
+            if ($safetyBackupId !== null) {
+                try {
+                    if (!is_array($safetyBackupRecord)) throw new \RuntimeException('The pre-rollback backup record is unavailable.');
+                    $backupService->restoreInternalBackup($safetyBackupRecord, $token);
+                    $maintenance->clearAfterVerifiedRestore();
+                } catch (\Throwable) {
+                    throw new HttpException(503, 'rollback_recovery_failed', 'Rollback failed and the pre-rollback state could not be restored. The application remains in maintenance mode.');
+                }
+            } else {
+                $maintenance->release($token);
+            }
+            if ($error instanceof HttpException) throw $error;
+            throw new HttpException(500, 'rollback_failed', 'The selected release could not be restored. The previous state was recovered.');
+        }
     }
 
     /** @return list<array<string, mixed>> */
@@ -172,7 +276,7 @@ final class UpdateService
 
         $available = version_compare((string) $manifest['version'], $state['app_version'], '>');
         $compatible = $reasons === [];
-        $updateId = $this->repository->createCheck($manifest, $rawManifest, $compatible ? 'checked' : 'incompatible', $this->adminId);
+        $updateId = $this->repository->createCheck($manifest, $rawManifest, $signature, $compatible ? 'checked' : 'incompatible', $this->adminId);
 
         return [
             'update_id' => $updateId,
@@ -196,7 +300,61 @@ final class UpdateService
             ],
             'manifest' => $manifest,
             'raw_manifest' => $rawManifest,
+            'signature' => $signature,
         ];
+    }
+
+    private function assertCompatible(array $manifest): void
+    {
+        $state = $this->repository->systemState();
+        $databaseVersion = preg_match('/^\d+(?:\.\d+){1,2}/', $state['database_version'], $match) ? $match[0] : '0.0.0';
+        if (version_compare(PHP_VERSION, (string) $manifest['min_php'], '<')
+            || version_compare($databaseVersion, (string) $manifest['min_mariadb'], '<')
+            || $state['schema_version'] < (int) $manifest['schema_min']
+            || $state['schema_version'] > (int) $manifest['schema_max']
+            || $state['schema_version'] > (int) $manifest['schema_target']
+            || version_compare((string) $manifest['version'], $state['app_version'], '<=')
+        ) {
+            throw new HttpException(409, 'update_no_longer_compatible', 'The staged release is no longer compatible with the current application or database state.');
+        }
+    }
+
+    private function installationReady(): bool
+    {
+        $key = $this->config->get('backup.machine_key');
+        $decoded = is_string($key) ? base64_decode($key, true) : false;
+        $backupRoot = (string) $this->config->get('backup.root', '');
+        $temporaryRoot = (string) $this->config->get('backup.temporary_root', '');
+        $storageWritable = $backupRoot !== '' && $temporaryRoot !== ''
+            && is_dir(dirname($backupRoot)) && is_writable(dirname($backupRoot))
+            && is_dir(dirname($temporaryRoot)) && is_writable(dirname($temporaryRoot));
+        return is_string($decoded) && strlen($decoded) === 32 && class_exists(\ZipArchive::class) && $storageWritable;
+    }
+
+    private function stagedArchivePath(array $update, array $manifest): string
+    {
+        $root = realpath((string) $this->config->get('updater.release_root', ''));
+        $relative = (string) ($update['archive_path'] ?? '');
+        if (!is_string($root) || $relative === '' || str_starts_with($relative, '/') || str_contains($relative, '\\')
+            || in_array('..', explode('/', $relative), true)
+            || basename($relative) !== (string) $manifest['update_archive']['file']
+        ) {
+            throw new HttpException(409, 'staged_archive_path_invalid', 'The staged update archive path is invalid.');
+        }
+        $path = $root . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $relative);
+        $real = realpath($path);
+        if (!is_string($real) || !str_starts_with($real, $root . DIRECTORY_SEPARATOR) || !is_file($real) || is_link($path)) {
+            throw new HttpException(404, 'staged_archive_missing', 'The staged update archive is no longer available.');
+        }
+        $hash = hash_file('sha256', $real);
+        $size = filesize($real);
+        if (!is_string($hash) || !hash_equals((string) $update['archive_sha256'], $hash)
+            || !hash_equals((string) $manifest['update_archive']['sha256'], $hash)
+            || $size !== (int) $manifest['update_archive']['size']
+        ) {
+            throw new HttpException(409, 'staged_archive_integrity_failed', 'The staged update archive failed its SHA-256 or size check.');
+        }
+        return $real;
     }
 
 

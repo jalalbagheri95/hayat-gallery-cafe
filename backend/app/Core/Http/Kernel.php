@@ -8,6 +8,7 @@ use Hayat\Core\Config\Config;
 use Hayat\Core\Database\DatabaseConnection;
 use Hayat\Core\Security\SecurityHeaders;
 use Hayat\Modules\Auth\Http\AuthController;
+use Hayat\Modules\Backup\Http\BackupController;
 use Hayat\Modules\Menu\Http\MenuController;
 use Hayat\Modules\Media\Http\MediaController;
 use Hayat\Modules\Publishing\Http\PublishingController;
@@ -26,6 +27,7 @@ final class Kernel
     public function handle(Request $request): Response
     {
         try {
+            $this->assertNotInMaintenance($request);
             $response = $this->router->dispatch($request);
         } catch (HttpException $error) {
             $response = Response::json([
@@ -52,6 +54,24 @@ final class Kernel
         }
 
         return $response->withHeaders(SecurityHeaders::forCurrentRequest());
+    }
+
+    private function assertNotInMaintenance(Request $request): void
+    {
+        if (!in_array(strtoupper($request->method), ['POST', 'PUT', 'PATCH', 'DELETE'], true)
+            || in_array($request->path, ['/api/v1/auth/login', '/api/v1/auth/logout'], true)
+        ) {
+            return;
+        }
+        try {
+            $connection = DatabaseConnection::connect($this->config);
+            $maintenance = (int) $connection->query('SELECT maintenance_mode FROM system_state WHERE id = 1')->fetchColumn();
+        } catch (\Throwable) {
+            return;
+        }
+        if ($maintenance === 1) {
+            throw new HttpException(503, 'maintenance_in_progress', 'The application is temporarily read-only while a backup, restore or update operation is running.');
+        }
     }
 
     private function registerRoutes(): void
@@ -100,6 +120,13 @@ final class Kernel
         $this->router->post('/api/v1/admin/system/update/stage', [$system, 'stage']);
         $this->router->post('/api/v1/admin/system/update/install', [$system, 'install']);
         $this->router->post('/api/v1/admin/system/update/rollback', [$system, 'rollback']);
+
+        $backups = new BackupController($this->config);
+        $this->router->get('/api/v1/admin/backups', [$backups, 'index']);
+        $this->router->post('/api/v1/admin/backups', [$backups, 'create']);
+        $this->router->get('/api/v1/admin/backups/{id}/download', [$backups, 'download']);
+        $this->router->post('/api/v1/admin/backups/restore', [$backups, 'restoreUpload']);
+        $this->router->post('/api/v1/admin/backups/{id}/restore', [$backups, 'restoreStored']);
 
         $this->router->get('/api/v1/health', function (): Response {
             try {

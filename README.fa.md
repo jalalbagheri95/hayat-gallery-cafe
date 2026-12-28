@@ -46,9 +46,10 @@ Vite آدرس محلی را در ترمینال نمایش می‌دهد. مسی
 
 1. یک دیتابیس و کاربر MariaDB برای محیط توسعه بساز.
 2. فایل `backend/config/application.example.php` را به `backend/config/local.php` کپی کن و اطلاعات اتصال دیتابیس را وارد کن.
-3. Migrationها و مدیر اولیه را بساز:
+3. کلید خصوصی ماشین برای Snapshotهای خودکار Update/Restore را بساز، سپس Migrationها و مدیر اولیه را اجرا کن:
 
 ```bash
+php backend/bin/create-backup-key.php
 php backend/bin/migrate.php
 php backend/bin/create-admin.php
 ```
@@ -86,7 +87,7 @@ git tag v1.2.4
 git push origin v1.2.4
 ```
 
-تگ باید به کامیتی اشاره کند که در شاخه `main` قرار دارد؛ Workflow این موضوع را بررسی می‌کند. پس از Build و تست موفق، دو بسته `install` و `update`، فایل Manifest و امضای دیجیتال آن به GitHub Release اضافه می‌شوند. بسته نصب ساختار کامل قابل استقرار در `public_html` را دارد؛ بسته Update فقط فایل‌های مجاز برنامه و Migrationها را جایگزین می‌کند و `uploads/`، `storage/` و `config/local.php` را دست‌نخورده نگه می‌دارد.
+تگ باید به کامیتی اشاره کند که در شاخه `main` قرار دارد؛ Workflow این موضوع را بررسی می‌کند. پس از Build، بررسی PHP، تست‌های Backend، تست API و تست یکپارچه Backup/Restore، دو بسته `install` و `update`، فایل Manifest و امضای دیجیتال آن به GitHub Release اضافه می‌شوند. بسته نصب ساختار کامل قابل استقرار در `public_html` را دارد؛ بسته Update فقط فایل‌های مجاز برنامه و Migrationها را جایگزین می‌کند و `uploads/`، `storage/` و `config/local.php` را دست‌نخورده نگه می‌دارد.
 
 برای امضای Release باید GitHub Actions Secret با نام `RELEASE_SIGNING_PRIVATE_KEY` تنظیم شود. کلید خصوصی محلی در `.local-secrets/release-private.pem` قرار دارد و نباید Commit یا داخل ZIP شود. با GitHub CLI می‌توان Secret را تنظیم کرد:
 
@@ -94,7 +95,7 @@ git push origin v1.2.4
 gh secret set RELEASE_SIGNING_PRIVATE_KEY < .local-secrets/release-private.pem
 ```
 
-کلید عمومی `backend/config/release-public.pem` در برنامه نصب‌شده قرار می‌گیرد و امضای Manifest را اعتبارسنجی می‌کند. بسته‌های Update از پنل قابل بررسی و دریافت هستند؛ نصب و Rollback پس از اتصال Backup کامل فایل و دیتابیس در Sprint 9 فعال می‌شود.
+کلید عمومی `backend/config/release-public.pem` در برنامه نصب‌شده قرار می‌گیرد و امضای Manifest را اعتبارسنجی می‌کند. مدیر می‌تواند از پنل نسخه جدید را بررسی، دریافت و نصب کند. پیش از جایگزینی فایل‌ها یا اجرای Migration، سیستم یک Snapshot کامل رمزگذاری‌شده با کلید داخلی سرور می‌سازد. اگر نصب شکست بخورد، فایل‌ها و دیتابیس به وضعیت قبل بازمی‌گردند. Snapshotهای لازم برای Rollback در تاریخچه نسخه‌ها نگهداری می‌شوند.
 
 مسیرها:
 - `/#/home` صفحه اصلی
@@ -102,7 +103,7 @@ gh secret set RELEASE_SIGNING_PRIVATE_KEY < .local-secrets/release-private.pem
 - `/#/admin` پنل مدیریت
 
 ## پنل مدیریت
-مدیریت محصولات و دسته‌ها، قیمت و موجودی، رسانه‌های محلی، تنظیمات طراحی، رنگ‌بندی روشن/تیره، فونت‌ها، چیدمان، پیش‌نویس، انتشار و تاریخچه نسخه‌ها در پنل موجود است. خروجی/ورودی JSON برای پیش‌نویس منو با بک‌آپ کامل فایل‌ها و دیتابیس تفاوت دارد؛ بک‌آپ کامل سرور در Sprint جداگانه پیاده‌سازی می‌شود.
+مدیریت محصولات و دسته‌ها، قیمت و موجودی، رسانه‌های محلی، تنظیمات طراحی، رنگ‌بندی روشن/تیره، فونت‌ها، چیدمان، پیش‌نویس، انتشار و تاریخچه نسخه‌ها در پنل موجود است. بخش سیستم امکان بررسی و نصب Release امضاشده، Rollback نسخه نرم‌افزار و تهیه/بازیابی بک‌آپ کامل سایت و دیتابیس را فراهم می‌کند. بک‌آپ دستی به‌صورت فایل رمزگذاری‌شده `.hpb` و با رمز انتخابی مدیر ساخته می‌شود؛ سرور رمز را ذخیره نمی‌کند. تنظیمات محلی اتصال دیتابیس و کلید داخلی سرور وارد بک‌آپ قابل دانلود نمی‌شوند و هنگام Restore حفظ می‌شوند.
 
 ## تصاویر نمونه
 تصاویر پوشه `public/brand` و `public/brand/editorial` صرفاً برای نمایش اولیه هستند. پس از آماده شدن عکاسی واقعی کافه و محصولات، می‌توانی آن‌ها را از پنل جایگزین کنی.
@@ -118,7 +119,7 @@ Backend با PHP 8.3+، PDO و MariaDB 10.6+ پیاده‌سازی شده است
 - مهاجرت تنظیمات پیش‌فرض قدیمی فقط در مواردی که مقدار دقیقاً برابر پیش‌فرض قبلی است؛ تنظیمات سفارشی کاربر حفظ می‌شوند.
 
 ## وضعیت بررسی
-Build فرانت‌اند با `npm run build` و بررسی نحوی فایل‌های PHP انجام می‌شود. تست‌های Backend با `php backend/tests/run.php` اجرا می‌شوند.
+Build فرانت‌اند با `npm run build` و بررسی نحوی فایل‌های PHP انجام می‌شود. تست‌های Backend با `php backend/tests/run.php` اجرا می‌شوند. برای تست یکپارچه، از دیتابیس آزمایشی مستقل استفاده کن؛ پس از ساخت Release package و ایجاد کلید Backup، اسکریپت‌های `backend/tests/run-api-integration.php`، `backend/tests/run-backup-integration.php` و `backend/tests/run-update-installation-integration.php` را با متغیرهای محیطی `DB_*` اجرا کن. هرگز این تست‌ها را به دیتابیس Production متصل نکن.
 
 
 ## تغییرات نسخه 1.2.1 — اصلاح کنتراست فوتر

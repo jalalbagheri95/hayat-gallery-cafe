@@ -44,9 +44,10 @@ The interactive application requires PHP 8.3+ and MariaDB 10.6+. React calls the
 
 1. Create a MariaDB database and a development database user.
 2. Copy `backend/config/application.example.php` to `backend/config/local.php` and configure the database connection.
-3. Apply migrations and create the first administrator:
+3. Create the machine key for automatic update/restore snapshots, then apply migrations and create the first administrator:
 
 ```bash
+php backend/bin/create-backup-key.php
 php backend/bin/migrate.php
 php backend/bin/create-admin.php
 ```
@@ -84,7 +85,7 @@ git tag v1.2.4
 git push origin v1.2.4
 ```
 
-The tag must point to a commit reachable from `main`; the workflow checks this before building. After the frontend build, PHP lint, backend tests and MariaDB integration suite pass, it creates an install package, an update package, a signed manifest and a detached signature. The install package contains the complete deployable layout for `public_html`. The update package is restricted to application files and migrations; it does not replace `uploads/`, `storage/` or `config/local.php`.
+The tag must point to a commit reachable from `main`; the workflow checks this before building. After the frontend build, PHP lint, backend tests, API integration and full backup/restore integration tests pass, it creates an install package, an update package, a signed manifest and a detached signature. The install package contains the complete deployable layout for `public_html`. The update package is restricted to application files and migrations; it does not replace `uploads/`, `storage/` or `config/local.php`.
 
 Configure the GitHub Actions secret `RELEASE_SIGNING_PRIVATE_KEY` before publishing releases. The local private key is stored at `.local-secrets/release-private.pem` and must never be committed or included in an archive. With GitHub CLI:
 
@@ -92,7 +93,7 @@ Configure the GitHub Actions secret `RELEASE_SIGNING_PRIVATE_KEY` before publish
 gh secret set RELEASE_SIGNING_PRIVATE_KEY < .local-secrets/release-private.pem
 ```
 
-The trusted public key is `backend/config/release-public.pem` and is bundled with the application. The admin panel can verify and stage a signed update; applying it and rolling back are intentionally disabled until full file/database backup and restore are connected in Sprint 9.
+The trusted public key is `backend/config/release-public.pem` and is bundled with the application. From the admin panel, a signed release can be checked, staged and installed. Before replacing files or running migrations, the updater creates a machine-encrypted full snapshot; a failed installation automatically restores both files and MariaDB. The release history retains the snapshots required for later rollback.
 
 Routes:
 - `/#/home`
@@ -100,7 +101,7 @@ Routes:
 - `/#/admin`
 
 ## Admin dashboard
-Includes product/category management, prices and availability, local media uploads, visual design settings, light/dark palettes, typography, layout, Draft, publishing and immutable revision history. JSON menu export/import is separate from a full host/database backup; full backup and restore are implemented in a later sprint.
+Includes product/category management, prices and availability, local media uploads, visual design settings, light/dark palettes, typography, layout, Draft, publishing and immutable revision history. The System panel also supports signed software updates, rollback, and complete site/database backups. Manual backups are encrypted as `.hpb` files using a passphrase; the server does not store that passphrase. The host-local database configuration and machine key are deliberately excluded from downloadable backups and preserved during restore.
 
 ## Backend configuration
 The backend uses PHP 8.3+, PDO and MariaDB 10.6+. Database credentials belong only in `backend/config/local.php`; do not commit this file or include it in release archives. UI fonts are bundled locally through Fontsource, so the browser does not request Google Fonts. `supabase/schema.sql` is retained as historical reference only and is not used by the current application.
@@ -113,7 +114,7 @@ The backend uses PHP 8.3+, PDO and MariaDB 10.6+. Database credentials belong on
 - Migrates only untouched legacy defaults and preserves user-customized design values.
 
 ## Validation
-Run `npm run build` for the frontend and `php backend/tests/run.php` for backend foundation, security and API validation. MariaDB integration tests require a disposable test database.
+Run `npm run build` for the frontend and `php backend/tests/run.php` for backend foundation, security and API validation. MariaDB integration tests require a disposable test database. After building the release package and creating the local backup machine key, run `php backend/tests/run-api-integration.php`, `php backend/tests/run-backup-integration.php` and `php backend/tests/run-update-installation-integration.php` with `DB_*` environment variables pointing only to that test database.
 
 
 ## Version 1.2.3 changes

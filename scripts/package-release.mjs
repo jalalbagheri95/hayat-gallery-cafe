@@ -49,6 +49,7 @@ function copyBackend(stage, includeInstallInfrastructure) {
   copy('backend/bin/.htaccess', join(stage, 'bin/.htaccess'))
   copy('backend/bin/migrate.php', join(stage, 'bin/migrate.php'))
   copy('backend/bin/create-admin.php', join(stage, 'bin/create-admin.php'))
+  copy('backend/bin/create-backup-key.php', join(stage, 'bin/create-backup-key.php'))
   copy('backend/uploads/.htaccess', join(stage, 'uploads/.htaccess'))
   copy('backend/storage/.htaccess', join(stage, 'storage/.htaccess'))
 
@@ -68,10 +69,11 @@ function copyBackend(stage, includeInstallInfrastructure) {
     '2. Extract all package files into public_html.',
     '3. Copy config/application.example.php to config/local.php and set the database credentials.',
     '4. Ensure the PHP process can write to uploads/ and storage/; required subdirectories are created on demand. Do not make these folders world-writable.',
-    '5. Run `php bin/migrate.php` using cPanel Terminal or SSH.',
-    '6. Run `php bin/create-admin.php` to create the first administrator.',
-    '7. Open /api/v1/health and verify the application and schema versions.',
-    '8. Sign in at /#/admin, create the menu and publish the first snapshot.',
+    '5. Run `php bin/create-backup-key.php` once to create the private machine key (0600 permissions). Keep this file outside public downloads and preserve it in server-level backups.',
+    '6. Run `php bin/migrate.php` using cPanel Terminal or SSH.',
+    '7. Run `php bin/create-admin.php` to create the first administrator.',
+    '8. Open /api/v1/health and verify the application and schema versions.',
+    '9. Sign in at /#/admin, create the menu and publish the first snapshot.',
     '',
     'Never upload config/local.php, database dumps, backups or release private keys to a public repository.',
   ].join('\n') + '\n')
@@ -106,9 +108,9 @@ try {
     built_at: builtAt,
     min_php: '8.3.0',
     min_mariadb: '10.6.0',
-    schema_min: 6,
-    schema_max: 7,
-    schema_target: 7,
+    schema_min: 7,
+    schema_max: 8,
+    schema_target: 8,
     release_notes_url: `https://github.com/${repository}/releases/tag/${tag}`,
     update_archive: updateArchive,
     install_archive: installArchive,

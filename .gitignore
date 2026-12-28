@@ -29,6 +29,7 @@ Thumbs.db
 
 # PHP application local configuration and runtime data
 /backend/config/local.php
+/backend/config/backup-key.php
 /backend/config/release-private.pem
 /.local-secrets/
 /backend/storage/*

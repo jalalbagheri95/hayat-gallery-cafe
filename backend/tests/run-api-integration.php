@@ -85,16 +85,14 @@ try {
 
     [$status, $system] = $call('GET', '/api/v1/admin/system');
     $expectStatus(200, $status, 'System status should be available to administrators');
-    $assert((int) ($system['data']['schema_version'] ?? 0) === 7, 'System status should report the current database schema version.');
+    $assert((int) ($system['data']['schema_version'] ?? 0) === 8, 'System status should report the current database schema version.');
     [$status, $installedReleases] = $call('GET', '/api/v1/admin/system/releases');
     $expectStatus(200, $status, 'Installed release history should be available');
     $assert(count($installedReleases['data'] ?? []) === 1, 'A fresh installation should record its initial release.');
-    $assert((int) ($installedReleases['data'][0]['schema_version'] ?? 0) === 7, 'The initial installed release should record the final schema version.');
-    [$status, $installBlocked] = $call('POST', '/api/v1/admin/system/update/install', ['update_id' => 1], ['x-csrf-token' => $csrf]);
-    $expectStatus(503, $status, 'Update installation must remain blocked without a full backup provider');
-    $assert(($installBlocked['error']['code'] ?? null) === 'update_backup_provider_unavailable', 'Blocked update should explain the missing full backup provider.');
-    [$status, $rollbackBlocked] = $call('POST', '/api/v1/admin/system/update/rollback', ['release_id' => 1], ['x-csrf-token' => $csrf]);
-    $expectStatus(503, $status, 'Release rollback must remain blocked without a full backup provider');
+    $assert((int) ($installedReleases['data'][0]['schema_version'] ?? 0) === 8, 'The initial installed release should record the final schema version.');
+    [$status, $backupList] = $call('GET', '/api/v1/admin/backups');
+    $expectStatus(200, $status, 'Authenticated administrators should be able to list backup records.');
+    $assert(is_array($backupList['data'] ?? null), 'Backup history should return an array.');
 
     [$status, $draft] = $call('GET', '/api/v1/admin/draft');
     $expectStatus(200, $status, 'Authenticated administrator should read Draft');
