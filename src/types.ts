@@ -5,6 +5,7 @@ export type Category = {
   name_fa: string
   name_en: string
   image_url?: string | null
+  image_media_id?: string | null
   sort_order: number
   is_active: boolean
   created_at?: string
@@ -25,6 +26,7 @@ export type Product = {
   description_en: string
   price: number | null
   image_url?: string | null
+  image_media_id?: string | null
   variants: Variant[]
   is_available: boolean
   is_active: boolean
@@ -185,10 +187,15 @@ export type MenuSettings = {
   address_fa: string
   address_en: string
   logo_url: string
+  logo_media_id: string | null
   hero_image_url: string
+  hero_image_media_id: string | null
   hero_video_url: string
+  hero_video_media_id: string | null
   gallery_image_1_url: string
+  gallery_image_1_media_id: string | null
   gallery_image_2_url: string
+  gallery_image_2_media_id: string | null
   currency: string
   default_language: Language
   show_prices: boolean
@@ -198,14 +205,40 @@ export type MenuSnapshot = {
   settings: MenuSettings
   categories: Category[]
   products: Product[]
+  revision_id?: number
   published_at?: string
+  draft_version?: number
 }
 
 export type Revision = {
-  id: string
-  version: number
+  id: number
+  version_label: string
   summary: string
   published_at: string
-  published_by?: string | null
-  snapshot?: MenuSnapshot
+  published_by: string
+  publisher_name?: string
+  snapshot_sha256: string
+  draft_version: number
+  schema_version: number
+  snapshot?: Pick<MenuSnapshot, 'settings' | 'categories' | 'products' | 'draft_version'>
+}
+
+export type AdminUser = {
+  id: string
+  email: string
+  display_name: string | null
+}
+
+export type UploadedMedia = {
+  id: string
+  original_name: string
+  public_url: string
+  media_type: 'image' | 'video' | 'font'
+  mime_type: string
+  extension: string
+  file_size: number
+  sha256: string
+  width: number | null
+  height: number | null
+  created_at: string
 }

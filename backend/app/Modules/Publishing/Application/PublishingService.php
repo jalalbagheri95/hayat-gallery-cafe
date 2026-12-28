@@ -121,6 +121,28 @@ SQL);
         return $this->revisions->find($id) ?? throw new HttpException(404, 'revision_not_found', 'Menu revision was not found.');
     }
 
+    /** @param array<string, mixed> $rawSnapshot @return array<string, int> */
+    public function replaceDraft(array $rawSnapshot, int $expectedDraftVersion): array
+    {
+        $this->connection->beginTransaction();
+        try {
+            $state = $this->lockSystemState();
+            if ((int) $state['draft_version'] !== $expectedDraftVersion) {
+                throw new HttpException(409, 'draft_version_conflict', 'Draft changed since it was loaded. Refresh before importing.');
+            }
+            $snapshot = $this->validateSnapshot($rawSnapshot);
+            $this->menu->replaceDraftSnapshot($snapshot);
+            $nextDraftVersion = $this->menu->draftVersion();
+            $this->connection->commit();
+            return ['draft_version' => $nextDraftVersion];
+        } catch (\Throwable $error) {
+            if ($this->connection->inTransaction()) {
+                $this->connection->rollBack();
+            }
+            throw $error;
+        }
+    }
+
     /** @return array<string, mixed> */
     public function restore(int $revisionId, int $expectedDraftVersion): array
     {

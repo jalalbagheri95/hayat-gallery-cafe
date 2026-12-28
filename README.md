@@ -39,12 +39,34 @@ Vite prints the local URL. Main routes:
 - `http://localhost:5173/#/menu`
 - `http://localhost:5173/#/admin`
 
-### Demo and cloud modes
-- Without Supabase environment variables, the app automatically runs in Demo mode. The admin route is available without login and data is stored in this browser's `localStorage` only.
-- Demo mode is suitable for UI and workflow evaluation; it does not synchronize data between browsers or devices.
-- For cloud mode, copy `.env.example` to `.env.local` and set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`.
-- Run `supabase/schema.sql` in the Supabase SQL Editor and add the administrator's user ID to `admin_users`.
-- Restart the Vite dev server after changing environment variables.
+### Run the full local stack
+The interactive application requires PHP 8.3+ and MariaDB 10.6+. React calls the same-origin `/api/v1` API; menu data and administrator sessions are not stored in browser `localStorage`.
+
+1. Create a MariaDB database and a development database user.
+2. Copy `backend/config/application.example.php` to `backend/config/local.php` and configure the database connection.
+3. Apply migrations and create the first administrator:
+
+```bash
+php backend/bin/migrate.php
+php backend/bin/create-admin.php
+```
+
+4. Start the local PHP API:
+
+```bash
+php -S 127.0.0.1:8080 backend/public/api/index.php
+```
+
+5. In another terminal, configure the Vite proxy and start React:
+
+```bash
+cp .env.example .env.local
+npm run dev
+```
+
+`API_PROXY_TARGET` is only the local development proxy target and is not exposed to browser code. On the host, React and PHP API are served from the same domain under `public_html`.
+
+On a fresh installation, the public menu remains empty until an administrator creates content and publishes the first snapshot.
 
 Build and preview:
 
@@ -53,16 +75,29 @@ npm run build
 npm run preview
 ```
 
+### Automated GitHub Releases
+
+The `.github/workflows/release.yml` workflow runs only when a version tag prefixed with `v` is pushed, for example:
+
+```bash
+git tag v1.2.4
+git push origin v1.2.4
+```
+
+The tag must point to a commit reachable from `main`; the workflow checks this before building. After a successful production build, it packages the contents of `dist` as `hayat-gallery-cafe.zip` and attaches the ZIP to the GitHub Release for that tag. Extract the archive directly into the root of `public_html`.
+
+The frontend build does not require Supabase or any browser-visible secret. The current workflow still packages the React bundle only; the complete Frontend/Backend installation and panel-based updater are scheduled for the Release sprint.
+
 Routes:
 - `/#/home`
 - `/#/menu`
 - `/#/admin`
 
 ## Admin dashboard
-Includes product/category management, prices and availability, media, visual design settings, light/dark palettes, typography, layout, drafts, publishing, revision history and backups.
+Includes product/category management, prices and availability, local media uploads, visual design settings, light/dark palettes, typography, layout, Draft, publishing and immutable revision history. JSON menu export/import is separate from a full host/database backup; full backup and restore are implemented in a later sprint.
 
-## Supabase
-Copy `.env.example` to `.env.local`, add the Supabase project URL and publishable key, then run `supabase/schema.sql` in the SQL editor. Never expose the `service_role` key in browser code or client environment variables.
+## Backend configuration
+The backend uses PHP 8.3+, PDO and MariaDB 10.6+. Database credentials belong only in `backend/config/local.php`; do not commit this file or include it in release archives. `supabase/schema.sql` is retained as historical reference only and is not used by the current application.
 
 ## Version 1.2.0
 - Removed the duplicate “A closer look” and “Visit” sections and their navigation links.
@@ -71,8 +106,8 @@ Copy `.env.example` to `.env.local`, add the Supabase project URL and publishabl
 - Added a restrained clay accent for typographic highlights while retaining the brand’s green palette.
 - Migrates only untouched legacy defaults and preserves user-customized design values.
 
-## Validation note
-The ZIP, local asset paths, and TypeScript/TSX, CSS and HTML syntax were checked. npm dependency installation timed out in the packaging environment, so a full Vite production build could not be verified here; run it locally after `npm install`.
+## Validation
+Run `npm run build` for the frontend and `php backend/tests/run.php` for backend foundation, security and API validation. MariaDB integration tests require a disposable test database.
 
 
 ## Version 1.2.3 changes

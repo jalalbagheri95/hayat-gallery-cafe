@@ -155,6 +155,8 @@ $mediaDelete = $authKernel->handle(new Request('DELETE', '/api/v1/admin/media/00
 $assertSame(401, $mediaDelete->status, 'Media deletion should reject anonymous users');
 $publishUnauthorized = $authKernel->handle(new Request('POST', '/api/v1/admin/publish'));
 $assertSame(401, $publishUnauthorized->status, 'Publishing should reject anonymous users');
+$draftImportUnauthorized = $authKernel->handle(new Request('POST', '/api/v1/admin/draft/import'));
+$assertSame(401, $draftImportUnauthorized->status, 'Draft import should reject anonymous users');
 $revisionListUnauthorized = $authKernel->handle(new Request('GET', '/api/v1/admin/revisions'));
 $assertSame(401, $revisionListUnauthorized->status, 'Revision history should reject anonymous users');
 $revisionDetailUnauthorized = $authKernel->handle(new Request('GET', '/api/v1/admin/revisions/1'));

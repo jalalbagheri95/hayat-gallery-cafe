@@ -1,5 +1,4 @@
 import { Fragment, useEffect, useMemo, useState, type FormEvent, type ChangeEvent, type ReactNode, type CSSProperties } from 'react'
-import { createClient, type Session, type SupabaseClient } from '@supabase/supabase-js'
 import { QRCodeSVG } from 'qrcode.react'
 import {
   ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, ChevronDown, ChevronLeft, ChevronRight,
@@ -9,23 +8,17 @@ import {
   Sparkles, Tag, Trash2, Upload, X, Clock3, ExternalLink, RotateCcw, SlidersHorizontal,
   CircleAlert, CheckCircle2, Copy, Power, History, BarChart3, ShoppingBag, Home, Video, Moon, Sun, Paintbrush, Type, Palette, LayoutGrid, Monitor, Smartphone, MapPin, Instagram, Images, ArrowUpRight,
 } from 'lucide-react'
-import type { Category, DesignSettings, Language, MenuSettings, MenuSnapshot, Product, Revision, Variant } from './types'
-import { defaultSettings, defaultDesign, mergeDesign, mergeMenuSettings, loadDemoState, makeId, makeSnapshot, saveDemoState, type DemoState } from './data'
-
-const env = import.meta.env as Record<string, string | undefined>
-const supabaseUrl = env.VITE_SUPABASE_URL
-const supabaseKey = env.VITE_SUPABASE_PUBLISHABLE_KEY
-const supabase: SupabaseClient | null = supabaseUrl && supabaseKey
-  ? createClient(supabaseUrl, supabaseKey)
-  : null
+import type { AdminUser, Category, DesignSettings, Language, MenuSettings, MenuSnapshot, Product, Revision, UploadedMedia, Variant } from './types'
+import { defaultSettings, defaultDesign, mergeDesign, mergeMenuSettings, makeId, makeSnapshot } from './data'
+import { api, ApiError } from './services/api'
 
 const blankProduct = (sortOrder: number): Product => ({
   id: makeId(), category_id: null, name_fa: '', name_en: '', description_fa: '', description_en: '',
-  price: null, image_url: '', variants: [], is_available: true, is_active: true,
+  price: null, image_url: '', image_media_id: null, variants: [], is_available: true, is_active: true,
   is_featured: false, sort_order: sortOrder,
 })
 const blankCategory = (sortOrder: number): Category => ({
-  id: makeId(), name_fa: '', name_en: '', image_url: '', sort_order: sortOrder, is_active: true,
+  id: makeId(), name_fa: '', name_en: '', image_url: '', image_media_id: null, sort_order: sortOrder, is_active: true,
 })
 
 function money(value: number | null | undefined, currency: string, language: Language) {
@@ -298,7 +291,8 @@ function App() {
   const [publicSnapshot, setPublicSnapshot] = useState<MenuSnapshot | null>(null)
   const [previewSnapshot, setPreviewSnapshot] = useState<MenuSnapshot | null>(null)
   const [revisions, setRevisions] = useState<Revision[]>([])
-  const [session, setSession] = useState<Session | null>(null)
+  const [session, setSession] = useState<AdminUser | null>(null)
+  const [draftVersion, setDraftVersion] = useState(0)
   const [loading, setLoading] = useState(true)
   const [cloudError, setCloudError] = useState('')
   const [notice, setNotice] = useState<{ type: 'success' | 'error' | 'info'; text: string } | null>(null)
@@ -317,7 +311,41 @@ function App() {
   const [importBusy, setImportBusy] = useState(false)
   const [publishBusy, setPublishBusy] = useState(false)
 
-  const isDemo = !supabase
+  const notify = (text: string, type: 'success' | 'error' | 'info' = 'success') => setNotice({ text, type })
+
+  const loadDraft = async () => {
+    const draft = await api.draft()
+    setCategories(draft.categories || [])
+    setProducts(draft.products || [])
+    setSettings(mergeMenuSettings(draft.settings))
+    setDraftVersion(Number(draft.draft_version || 0))
+    return draft
+  }
+
+  const loadRevisions = async () => {
+    const history = await api.revisions()
+    setRevisions(history || [])
+    return history
+  }
+
+  const loadAdminData = async () => {
+    await api.csrf()
+    await Promise.all([loadDraft(), loadRevisions()])
+  }
+
+  const refreshPublic = async () => {
+    try {
+      const snapshot = await api.publicMenu()
+      setPublicSnapshot(snapshot)
+      return snapshot
+    } catch (error) {
+      if (error instanceof ApiError && error.code === 'menu_not_published') {
+        setPublicSnapshot(null)
+        return null
+      }
+      throw error
+    }
+  }
 
   useEffect(() => { setSettingsDraft(settings) }, [settings])
 
@@ -328,119 +356,42 @@ function App() {
   }, [publicSnapshot?.settings?.default_language])
 
   useEffect(() => {
-    const syncRoute = () => {
-      const hash = window.location.hash
-      if (hash.includes('admin')) setView('admin')
-      else if (hash.includes('preview')) setView('preview')
-      else if (hash.includes('menu')) setView('menu')
-      else setView('home')
-    }
+    const syncRoute = () => setView(routeFromHash())
     window.addEventListener('hashchange', syncRoute)
-    if (isDemo) {
-      const demo = loadDemoState()
-      setCategories(demo.categories)
-      setProducts(demo.products)
-      setSettings(demo.settings)
-      setPublicSnapshot(demo.publication || makeSnapshot(demo.settings, demo.categories, demo.products))
-      setRevisions(demo.revisions || [])
-      try { if (!localStorage.getItem('hayat-language')) setLanguage(demo.settings.default_language || 'fa') } catch { setLanguage(demo.settings.default_language || 'fa') }
-      setLoading(false)
-    } else {
-      supabase!.auth.getSession().then(({ data, error }) => {
-        if (error) setCloudError(error.message)
-        setSession(data.session)
-        setLoading(false)
-      })
-      const { data: listener } = supabase!.auth.onAuthStateChange((_event, nextSession) => {
-        setSession(nextSession)
-      })
-      return () => {
-        window.removeEventListener('hashchange', syncRoute)
-        listener.subscription.unsubscribe()
-      }
-    }
     return () => window.removeEventListener('hashchange', syncRoute)
-  }, [isDemo])
+  }, [])
 
   useEffect(() => {
-    if (!supabase || !session) return
     let cancelled = false
-    const loadAdmin = async () => {
-      setLoading(true)
-      setCloudError('')
-      const access = await supabase!.from('admin_users').select('user_id').eq('user_id', session.user.id).maybeSingle()
-      if (access.error || !access.data) {
-        if (!cancelled) {
-          setCloudError(access.error?.message || 'این حساب در فهرست مدیران مجاز ثبت نشده است. شناسه کاربر را در جدول admin_users اضافه کن.')
-          setLoading(false)
+    const boot = async () => {
+      try {
+        await refreshPublic()
+      } catch (error) {
+        if (!cancelled) setCloudError(error instanceof Error ? error.message : 'دریافت منوی عمومی ناموفق بود.')
+      }
+
+      try {
+        const admin = await api.me()
+        if (cancelled) return
+        setSession(admin)
+        await loadAdminData()
+      } catch (error) {
+        if (!(error instanceof ApiError && error.status === 401) && !cancelled) {
+          setCloudError(error instanceof Error ? error.message : 'دریافت اطلاعات مدیریت ناموفق بود.')
         }
-        return
+      } finally {
+        if (!cancelled) setLoading(false)
       }
-      const [cats, prods, prefs, historyRows] = await Promise.all([
-        supabase!.from('menu_categories').select('*').order('sort_order'),
-        supabase!.from('menu_products').select('*').order('sort_order'),
-        supabase!.from('menu_settings').select('*').eq('id', 1).maybeSingle(),
-        supabase!.from('menu_revisions').select('*').order('version', { ascending: false }).limit(30),
-      ])
-      const error = cats.error || prods.error || prefs.error || historyRows.error
-      if (error) {
-        if (!cancelled) setCloudError(error.message)
-      } else if (!cancelled) {
-        setCategories((cats.data || []) as Category[])
-        setProducts((prods.data || []) as Product[])
-        setSettings(prefs.data ? mergeMenuSettings(prefs.data as Partial<MenuSettings>) : defaultSettings)
-        setRevisions((historyRows.data || []) as Revision[])
-      }
-      if (!cancelled) setLoading(false)
     }
-    void loadAdmin()
+    void boot()
     return () => { cancelled = true }
-  }, [session])
+  }, [])
 
   useEffect(() => {
-    if (!supabase || view === 'admin' || view === 'preview') return
-    let cancelled = false
-    setLoading(true)
-    supabase.from('public_menu').select('snapshot').eq('id', 1).maybeSingle().then(({ data, error }) => {
-      if (cancelled) return
-      if (error) setCloudError(error.message)
-      setPublicSnapshot((data?.snapshot as MenuSnapshot) || null)
-      setLoading(false)
-    })
-    return () => { cancelled = true }
-  }, [view])
-
-  useEffect(() => {
-    if (notice) {
-      const timer = window.setTimeout(() => setNotice(null), 4200)
-      return () => window.clearTimeout(timer)
-    }
+    if (!notice) return
+    const timer = window.setTimeout(() => setNotice(null), 4200)
+    return () => window.clearTimeout(timer)
   }, [notice])
-
-  const notify = (text: string, type: 'success' | 'error' | 'info' = 'success') => setNotice({ text, type })
-
-  const persistDemo = (patch: Partial<DemoState>): boolean => {
-    if (!isDemo) return true
-    try {
-      const current = loadDemoState()
-      saveDemoState({ ...current, ...patch })
-      return true
-    } catch (error: any) {
-      console.error('Could not save local demo data:', error)
-      notify('ذخیره‌سازی در مرورگر ناموفق بود؛ احتمالاً فضای ذخیره‌سازی پر شده است. حجم تصاویر را کم کن یا Supabase را متصل کن.', 'error')
-      return false
-    }
-  }
-
-  const refreshPublic = async () => {
-    if (supabase) {
-      const { data } = await supabase.from('public_menu').select('snapshot').eq('id', 1).maybeSingle()
-      setPublicSnapshot((data?.snapshot as MenuSnapshot) || null)
-    } else {
-      const demo = loadDemoState()
-      setPublicSnapshot(demo.publication || null)
-    }
-  }
 
   const saveProduct = async (item: Product) => {
     const normalized = { ...item, name_fa: item.name_fa.trim(), name_en: item.name_en.trim(), price: item.price === null ? null : Number(item.price) }
@@ -448,166 +399,105 @@ function App() {
     if (!normalized.category_id || !categories.some((category) => category.id === normalized.category_id)) { notify('دسته‌بندی محصول معتبر نیست.', 'error'); return false }
     if (normalized.price !== null && (!Number.isFinite(normalized.price) || normalized.price < 0)) { notify('قیمت پایه باید یک عدد معتبر و صفر یا بزرگ‌تر باشد.', 'error'); return false }
     if (!Array.isArray(normalized.variants) || normalized.variants.some((variant) => (!String(variant.name_fa || '').trim() && !String(variant.name_en || '').trim()) || !Number.isFinite(Number(variant.price)) || Number(variant.price) < 0)) { notify('اطلاعات تنوع‌های محصول معتبر نیست.', 'error'); return false }
-    const next = [...products.filter((product) => product.id !== item.id), normalized].sort((a, b) => a.sort_order - b.sort_order)
-    if (supabase) {
-      const { error } = await supabase.from('menu_products').upsert(normalized)
-      if (error) { notify(error.message, 'error'); return false }
-    } else if (!persistDemo({ products: next })) return false
-    setProducts(next)
-    setEditingProduct(null)
-    notify('محصول ذخیره شد؛ برای نمایش عمومی، منو را منتشر کن.')
-    return true
+    try {
+      const { id, created_at: _createdAt, ...payload } = normalized
+      if (products.some((product) => product.id === id)) await api.updateProduct(id, payload)
+      else await api.createProduct(payload)
+      await loadDraft()
+      setEditingProduct(null)
+      notify('محصول در پیش‌نویس ذخیره شد؛ برای نمایش عمومی، منو را منتشر کن.')
+      return true
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'ذخیره محصول انجام نشد.', 'error')
+      return false
+    }
   }
 
   const deleteProduct = async (id: string) => {
     if (!window.confirm('این محصول حذف شود؟')) return
-    const next = products.filter((item) => item.id !== id)
-    if (supabase) {
-      const { error } = await supabase.from('menu_products').delete().eq('id', id)
-      if (error) { notify(error.message, 'error'); return }
-    } else if (!persistDemo({ products: next })) return
-    setProducts(next)
-    notify('محصول حذف شد.')
+    try {
+      await api.deleteProduct(id)
+      await loadDraft()
+      notify('محصول حذف شد.')
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'حذف محصول انجام نشد.', 'error')
+    }
   }
 
   const saveCategory = async (item: Category) => {
     const normalized = { ...item, name_fa: item.name_fa.trim(), name_en: item.name_en.trim() }
     if (!normalized.name_fa && !normalized.name_en) { notify('برای دسته‌بندی حداقل یکی از نام‌های فارسی یا انگلیسی را وارد کن.', 'error'); return false }
-    const next = [...categories.filter((category) => category.id !== item.id), normalized].sort((a, b) => a.sort_order - b.sort_order)
-    if (supabase) {
-      const { error } = await supabase.from('menu_categories').upsert(normalized)
-      if (error) { notify(error.message, 'error'); return false }
-    } else if (!persistDemo({ categories: next })) return false
-    setCategories(next)
-    setEditingCategory(null)
-    notify('دسته‌بندی ذخیره شد.')
-    return true
+    try {
+      const { id, created_at: _createdAt, ...payload } = normalized
+      if (categories.some((category) => category.id === id)) await api.updateCategory(id, payload)
+      else await api.createCategory(payload)
+      await loadDraft()
+      setEditingCategory(null)
+      notify('دسته‌بندی در پیش‌نویس ذخیره شد.')
+      return true
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'ذخیره دسته‌بندی انجام نشد.', 'error')
+      return false
+    }
   }
 
   const deleteCategory = async (id: string) => {
-    const linked = products.some((product) => product.category_id === id)
-    if (linked) {
+    if (products.some((product) => product.category_id === id)) {
       notify('ابتدا محصولات این دسته را به دسته دیگری منتقل یا حذف کن.', 'error')
       return
     }
     if (!window.confirm('این دسته‌بندی حذف شود؟')) return
-    const next = categories.filter((item) => item.id !== id)
-    if (supabase) {
-      const { error } = await supabase.from('menu_categories').delete().eq('id', id)
-      if (error) { notify(error.message, 'error'); return }
-    } else if (!persistDemo({ categories: next })) return
-    setCategories(next)
-    notify('دسته‌بندی حذف شد.')
+    try {
+      await api.deleteCategory(id)
+      await loadDraft()
+      notify('دسته‌بندی حذف شد.')
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'حذف دسته‌بندی انجام نشد.', 'error')
+    }
   }
 
   const saveSettings = async (next: MenuSettings) => {
-    const normalized = mergeMenuSettings(next)
-    if (supabase) {
-      const { error } = await supabase.from('menu_settings').upsert(normalized)
-      if (error) { notify(error.message, 'error'); return false }
-    } else if (!persistDemo({ settings: normalized })) return false
-    setSettings(normalized)
-    notify('تنظیمات ذخیره شد.')
-    return true
+    try {
+      const normalized = mergeMenuSettings(next)
+      await api.updateSettings(normalized)
+      await loadDraft()
+      notify('تنظیمات در پیش‌نویس ذخیره شد.')
+      return true
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'ذخیره تنظیمات انجام نشد.', 'error')
+      return false
+    }
   }
 
   const publishMenu = async () => {
     setPublishBusy(true)
     try {
-      if (supabase) {
-        const { error } = await supabase.rpc('publish_menu')
-        if (error) throw error
-        const [publicResult, historyResult] = await Promise.all([
-          supabase.from('public_menu').select('snapshot').eq('id', 1).maybeSingle(),
-          supabase.from('menu_revisions').select('*').order('version', { ascending: false }).limit(30),
-        ])
-        if (publicResult.error || historyResult.error) {
-          notify('منو منتشر شد، اما تازه‌سازی اطلاعات پنل کامل نشد. صفحه را دوباره بارگذاری کن.', 'info')
-        } else {
-          setPublicSnapshot((publicResult.data?.snapshot as MenuSnapshot) || null)
-          setRevisions((historyResult.data || []) as Revision[])
-          notify('منو با موفقیت منتشر شد.')
-        }
-      } else {
-        const snapshot = makeSnapshot(settings, categories, products)
-        const current = loadDemoState()
-        const nextVersion = (current.revisions?.[0]?.version || 0) + 1
-        const revision: Revision = {
-          id: makeId(), version: nextVersion, summary: `${snapshot.products.length} محصول · ${snapshot.categories.length} دسته`,
-          published_at: new Date().toISOString(), snapshot,
-        }
-        const nextRevisions = [revision, ...(current.revisions || [])]
-        saveDemoState({ ...current, publication: snapshot, revisions: nextRevisions })
-        setPublicSnapshot(snapshot)
-        setRevisions(nextRevisions)
-        notify('منو با موفقیت منتشر شد.')
-      }
-    } catch (error: any) {
-      notify(error?.message || 'انتشار منو انجام نشد.', 'error')
+      await api.publish(draftVersion, publicSnapshot?.revision_id ?? null, `${products.length} محصول · ${categories.length} دسته`)
+      await Promise.all([refreshPublic(), loadRevisions(), loadDraft()])
+      notify('منو با موفقیت منتشر شد.')
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'انتشار منو انجام نشد.', 'error')
     } finally {
       setPublishBusy(false)
     }
   }
 
-  const uploadImage = async (file: File): Promise<string> => {
-    const allowedImages = ['image/jpeg', 'image/png', 'image/webp', 'image/avif']
-    if (!allowedImages.includes(file.type)) throw new Error('فرمت تصویر باید JPG، PNG، WebP یا AVIF باشد.')
+  const uploadImage = async (file: File): Promise<UploadedMedia> => {
     if (file.size > 5 * 1024 * 1024) throw new Error('حجم تصویر باید کمتر از ۵ مگابایت باشد.')
-    if (!supabase && file.size > 900 * 1024) throw new Error('در حالت نمایشی، تصویر باید کمتر از ۹۰۰ کیلوبایت باشد تا فضای مرورگر پر نشود؛ برای تصاویر بزرگ‌تر Supabase را متصل کن.')
-    if (supabase) {
-      const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '-').slice(-80)
-      const path = `${Date.now()}-${makeId()}-${safeName}`
-      const { error } = await supabase.storage.from('menu-images').upload(path, file, { upsert: false, contentType: file.type })
-      if (error) throw error
-      return supabase.storage.from('menu-images').getPublicUrl(path).data.publicUrl
-    }
-    return await new Promise((resolve, reject) => {
-      const reader = new FileReader()
-      reader.onload = () => resolve(String(reader.result))
-      reader.onerror = () => reject(new Error('خواندن تصویر ناموفق بود.'))
-      reader.readAsDataURL(file)
-    })
+    return api.uploadMedia(file, 'image')
   }
 
-  const uploadVideo = async (file: File): Promise<string> => {
-    if (!['video/mp4', 'video/webm'].includes(file.type)) throw new Error('فقط فایل MP4 یا WebM قابل بارگذاری است.')
+  const uploadVideo = async (file: File): Promise<UploadedMedia> => {
     if (file.size > 50 * 1024 * 1024) throw new Error('حجم ویدیو باید کمتر از ۵۰ مگابایت باشد.')
-    if (supabase) {
-      const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '-').slice(-80)
-      const path = `home-video/${Date.now()}-${makeId()}-${safeName}`
-      const { error } = await supabase.storage.from('menu-images').upload(path, file, { upsert: false, contentType: file.type })
-      if (error) throw error
-      return supabase.storage.from('menu-images').getPublicUrl(path).data.publicUrl
-    }
-    if (file.size > 1500 * 1024) throw new Error('در حالت نمایشی، برای ویدیوهای بالاتر از ۱٫۵ مگابایت ابتدا Supabase را متصل کن؛ یا لینک مستقیم ویدیو را وارد کن.')
-    return await new Promise((resolve, reject) => {
-      const reader = new FileReader()
-      reader.onload = () => resolve(String(reader.result))
-      reader.onerror = () => reject(new Error('خواندن ویدیو ناموفق بود.'))
-      reader.readAsDataURL(file)
-    })
+    return api.uploadMedia(file, 'video')
   }
 
   const uploadFont = async (file: File): Promise<string> => {
     const extension = file.name.split('.').pop()?.toLowerCase() || ''
-    const allowed = ['woff2', 'woff', 'ttf', 'otf']
-    if (!allowed.includes(extension)) throw new Error('فرمت فونت باید WOFF2، WOFF، TTF یا OTF باشد.')
+    if (!['woff2', 'woff', 'ttf', 'otf'].includes(extension)) throw new Error('فرمت فونت باید WOFF2، WOFF، TTF یا OTF باشد.')
     if (file.size > 2 * 1024 * 1024) throw new Error('حجم فونت باید کمتر از ۲ مگابایت باشد.')
-    if (supabase) {
-      const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '-').slice(-80)
-      const path = `fonts/${Date.now()}-${makeId()}-${safeName}`
-      const mime = ({ woff2: 'font/woff2', woff: 'font/woff', ttf: 'font/ttf', otf: 'font/otf' } as Record<string, string>)[extension]
-      const { error } = await supabase.storage.from('menu-images').upload(path, file, { upsert: false, contentType: mime })
-      if (error) throw error
-      return supabase.storage.from('menu-images').getPublicUrl(path).data.publicUrl
-    }
-    if (file.size > 900 * 1024) throw new Error('در حالت آزمایشی، فونت باید کمتر از ۹۰۰ کیلوبایت باشد؛ برای فونت‌های بزرگ‌تر Supabase را متصل کن.')
-    return await new Promise((resolve, reject) => {
-      const reader = new FileReader()
-      reader.onload = () => resolve(String(reader.result))
-      reader.onerror = () => reject(new Error('خواندن فایل فونت ناموفق بود.'))
-      reader.readAsDataURL(file)
-    })
+    const media = await api.uploadMedia(file, 'font')
+    return media.public_url
   }
 
   const bulkAdjust = async () => {
@@ -617,89 +507,56 @@ function App() {
       return
     }
     if (products.length === 0) { notify('هنوز محصولی برای تغییر قیمت ثبت نشده است.', 'info'); return }
-    const next = products.map((product) => ({
-      ...product,
-      price: product.price === null ? null : Math.round(product.price * (1 + percent / 100) * 100) / 100,
-    }))
-    if (supabase) {
-      const { error } = await supabase.from('menu_products').upsert(next)
-      if (error) { notify(error.message, 'error'); return }
-    } else if (!persistDemo({ products: next })) return
-    setProducts(next)
-    setShowBulk(false)
-    setBulkPercent('')
-    notify(`قیمت ${next.length} محصول ${percent > 0 ? 'افزایش' : 'کاهش'} یافت. برای اعمال عمومی، منو را منتشر کن.`)
+    try {
+      const result = await api.bulkAdjustPrices(percent)
+      await loadDraft()
+      setShowBulk(false)
+      setBulkPercent('')
+      notify(`قیمت ${result.affected} محصول ${percent > 0 ? 'افزایش' : 'کاهش'} یافت. برای اعمال عمومی، منو را منتشر کن.`)
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'تغییر گروهی قیمت انجام نشد.', 'error')
+    }
   }
 
   const moveProduct = async (product: Product, direction: -1 | 1) => {
-    const group = products.filter((item) => item.category_id === product.category_id).sort((a, b) => a.sort_order - b.sort_order)
-    const index = group.findIndex((item) => item.id === product.id)
-    const target = index + direction
-    if (index < 0 || target < 0 || target >= group.length) return
-    const a = group[index]
-    const b = group[target]
-    const nextA = { ...a, sort_order: b.sort_order }
-    const nextB = { ...b, sort_order: a.sort_order }
-    const next = products.map((item) => item.id === a.id ? nextA : item.id === b.id ? nextB : item)
-    if (supabase) {
-      const { error } = await supabase.from('menu_products').upsert([nextA, nextB])
-      if (error) { notify(error.message, 'error'); return }
-    } else if (!persistDemo({ products: next })) return
-    setProducts(next)
+    try {
+      await api.moveProduct(product.id, direction === -1 ? 'up' : 'down')
+      await loadDraft()
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'تغییر ترتیب محصول انجام نشد.', 'error')
+    }
   }
 
   const moveCategory = async (category: Category, direction: -1 | 1) => {
-    const sorted = [...categories].sort((a, b) => a.sort_order - b.sort_order)
-    const index = sorted.findIndex((item) => item.id === category.id)
-    const target = sorted[index + direction]
-    if (index < 0 || !target) return
-    const moved = [
-      { ...category, sort_order: target.sort_order },
-      { ...target, sort_order: category.sort_order },
-    ]
-    const next = categories.map((item) => moved.find((m) => m.id === item.id) || item)
-    if (supabase) {
-      const { error } = await supabase.from('menu_categories').upsert(moved)
-      if (error) { notify(error.message, 'error'); return }
-    } else if (!persistDemo({ categories: next })) return
-    setCategories(next)
+    try {
+      await api.moveCategory(category.id, direction === -1 ? 'up' : 'down')
+      await loadDraft()
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'تغییر ترتیب دسته‌بندی انجام نشد.', 'error')
+    }
   }
 
   const restoreRevision = async (revision: Revision) => {
-    if (!revision.snapshot) { notify('این نسخه اطلاعات قابل‌بازیابی ندارد.', 'error'); return }
-    if (!window.confirm(`نسخه ${revision.version} به‌عنوان پیش‌نویس بارگذاری شود؟ منوی عمومی تا زمان انتشار تغییر نمی‌کند.`)) return
-    const snapshot = {
-      ...revision.snapshot,
-      settings: mergeMenuSettings(revision.snapshot.settings),
-      categories: revision.snapshot.categories || [],
-      products: revision.snapshot.products || [],
-    }
+    if (!window.confirm(`نسخه ${revision.version_label} به‌عنوان پیش‌نویس بارگذاری شود؟ منوی عمومی تا زمان انتشار تغییر نمی‌کند.`)) return
     try {
-      if (supabase) {
-        const { error } = await supabase.rpc('replace_menu_draft', { p_snapshot: snapshot })
-        if (error) throw error
-      } else if (!persistDemo({ categories: snapshot.categories, products: snapshot.products, settings: snapshot.settings })) {
-        return
-      }
-      setCategories(snapshot.categories)
-      setProducts(snapshot.products)
-      setSettings(snapshot.settings)
+      await api.restoreRevision(revision.id, draftVersion)
+      await loadDraft()
       setAdminTab('overview')
-      notify(`نسخه ${revision.version} به پیش‌نویس منتقل شد. برای نمایش عمومی، آن را منتشر کن.`)
-    } catch (error: any) {
-      notify(error?.message || 'بازیابی نسخه انجام نشد.', 'error')
+      notify(`نسخه ${revision.version_label} به پیش‌نویس منتقل شد. برای نمایش عمومی، آن را منتشر کن.`)
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'بازیابی نسخه انجام نشد.', 'error')
     }
   }
 
   const exportMenu = () => {
-    const payload = { version: 1, exported_at: new Date().toISOString(), settings, categories, products }
+    const payload = { version: 2, exported_at: new Date().toISOString(), settings, categories, products }
     const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }))
     const link = document.createElement('a')
     link.href = url
-    link.download = 'cafe-menu-backup.json'
+    link.download = 'hayat-menu-draft.json'
     link.click()
     URL.revokeObjectURL(url)
-    notify('فایل پشتیبان آماده شد.')
+    notify('فایل JSON پیش‌نویس آماده شد.')
   }
 
   const importMenu = async (event: ChangeEvent<HTMLInputElement>) => {
@@ -712,20 +569,21 @@ function App() {
       if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.categories) || !Array.isArray(parsed.products) || !parsed.settings || typeof parsed.settings !== 'object') {
         throw new Error('ساختار فایل پشتیبان معتبر نیست.')
       }
-      const isUuid = (value: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)
+      const isUuid = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)
       const seenCategoryIds = new Set<string>()
       const categoryIdMap = new Map<string, string>()
       const importedCats: Category[] = parsed.categories.map((raw: any, index: number) => {
         if (!raw || typeof raw !== 'object') throw new Error(`اطلاعات دسته‌بندی شماره ${index + 1} معتبر نیست.`)
         const oldId = String(raw.id || '')
         if (oldId && seenCategoryIds.has(oldId)) throw new Error('شناسه تکراری در دسته‌بندی‌های فایل پشتیبان وجود دارد.')
-        const id = supabase ? (isUuid(oldId) ? oldId : makeId()) : (oldId || makeId())
+        const id = isUuid(oldId) ? oldId : makeId()
         if (oldId) { seenCategoryIds.add(oldId); categoryIdMap.set(oldId, id) }
         const category: Category = {
           id,
           name_fa: String(raw.name_fa || '').trim(),
           name_en: String(raw.name_en || '').trim(),
           image_url: typeof raw.image_url === 'string' ? raw.image_url : null,
+          image_media_id: isUuid(raw.image_media_id) ? raw.image_media_id : null,
           sort_order: Number.isFinite(Number(raw.sort_order)) ? Number(raw.sort_order) : index,
           is_active: raw.is_active !== false,
         }
@@ -738,7 +596,7 @@ function App() {
         const oldId = String(raw.id || '')
         if (oldId && seenProductIds.has(oldId)) throw new Error('شناسه تکراری در محصولات فایل پشتیبان وجود دارد.')
         if (oldId) seenProductIds.add(oldId)
-        const id = supabase ? (isUuid(oldId) ? oldId : makeId()) : (oldId || makeId())
+        const id = isUuid(oldId) ? oldId : makeId()
         const oldCategoryId = raw.category_id == null ? '' : String(raw.category_id)
         const categoryId = categoryIdMap.get(oldCategoryId) || null
         if (!categoryId) throw new Error(`دسته‌بندی محصول شماره ${index + 1} در همین فایل پشتیبان پیدا نشد.`)
@@ -762,6 +620,7 @@ function App() {
           description_en: String(raw.description_en || ''),
           price,
           image_url: typeof raw.image_url === 'string' ? raw.image_url : null,
+          image_media_id: isUuid(raw.image_media_id) ? raw.image_media_id : null,
           variants,
           is_available: raw.is_available !== false,
           is_active: raw.is_active !== false,
@@ -772,20 +631,11 @@ function App() {
         return product
       })
       const importedSettings = mergeMenuSettings({ ...parsed.settings, id: 1 })
-      if (supabase) {
-        const { error } = await supabase.rpc('replace_menu_draft', {
-          p_snapshot: { settings: importedSettings, categories: importedCats, products: importedProducts },
-        })
-        if (error) throw error
-      } else if (!persistDemo({ categories: importedCats, products: importedProducts, settings: importedSettings })) {
-        return
-      }
-      setCategories(importedCats)
-      setProducts(importedProducts)
-      setSettings(importedSettings)
-      notify('اطلاعات فایل پشتیبان وارد شد. برای نمایش عمومی، منو را منتشر کن.')
-    } catch (error: any) {
-      notify(error?.message || 'ورود فایل انجام نشد.', 'error')
+      await api.replaceDraft({ settings: importedSettings, categories: importedCats, products: importedProducts }, draftVersion)
+      await loadDraft()
+      notify('اطلاعات فایل JSON وارد پیش‌نویس شد. برای نمایش عمومی، منو را منتشر کن.')
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'ورود فایل انجام نشد.', 'error')
     } finally {
       setImportBusy(false)
       event.target.value = ''
@@ -794,13 +644,16 @@ function App() {
 
   const signIn = async (event: FormEvent) => {
     event.preventDefault()
-    if (!supabase) return
     setLoginBusy(true)
+    setCloudError('')
     try {
-      const { error } = await supabase.auth.signInWithPassword({ email: loginEmail.trim(), password: loginPassword })
-      if (error) notify(error.message, 'error')
-    } catch (error: any) {
-      notify(error?.message || 'اتصال به سرویس ورود برقرار نشد.', 'error')
+      const admin = await api.login(loginEmail.trim(), loginPassword)
+      setSession(admin)
+      setLoginPassword('')
+      await loadAdminData()
+      notify('ورود به پنل مدیریت موفق بود.')
+    } catch (error) {
+      setCloudError(error instanceof Error ? error.message : 'ورود به پنل انجام نشد.')
     } finally {
       setLoginBusy(false)
     }
@@ -808,15 +661,18 @@ function App() {
 
   const signOut = async () => {
     try {
-      if (supabase) {
-        const { error } = await supabase.auth.signOut()
-        if (error) { notify(error.message, 'error'); return }
-      }
+      await api.logout()
       setSession(null)
+      setCategories([])
+      setProducts([])
+      setRevisions([])
+      setSettings(defaultSettings)
+      setSettingsDraft(defaultSettings)
+      setCloudError('')
       setView('home')
       window.location.hash = '#/home'
-    } catch (error: any) {
-      notify(error?.message || 'خروج از حساب انجام نشد.', 'error')
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'خروج از حساب انجام نشد.', 'error')
     }
   }
 
@@ -829,14 +685,11 @@ function App() {
     window.location.hash = '#/admin'
   }
   const openMenu = () => {
-    if (view === 'menu') void refreshPublic()
+    void refreshPublic().catch((error) => notify(error instanceof Error ? error.message : 'دریافت منو انجام نشد.', 'error'))
     setView('menu')
     window.location.hash = '#/menu'
   }
   const openPreview = (draftSettings?: MenuSettings) => {
-    // Preview a draft snapshot without mutating persisted/current settings.
-    // This keeps a preview-only change from leaking into Demo publishing or
-    // making the in-memory admin state disagree with the Supabase draft.
     const previewSettings = mergeMenuSettings(draftSettings || settings)
     setPreviewSnapshot(makeSnapshot(previewSettings, categories, products))
     setView('preview')
@@ -846,16 +699,16 @@ function App() {
   if (loading) return <div className="screen-loader"><div className="loader-mark"><Coffee size={23}/></div><span>در حال آماده‌سازی منو...</span></div>
 
   if (view === 'admin') {
-    if (supabase && !session) {
+    if (!session) {
       return <LoginScreen email={loginEmail} password={loginPassword} setEmail={setLoginEmail} setPassword={setLoginPassword} onSubmit={signIn} busy={loginBusy} error={cloudError} />
     }
-    if (cloudError && supabase) {
-      return <div className="login-wrap"><div className="login-card"><div className="login-icon"><ShieldCheck/></div><h1>دسترسی پنل مدیریت</h1><p className="muted">اتصال برقرار شد، اما دریافت اطلاعات مدیریت با خطا روبه‌رو شد.</p><div className="error-box">{cloudError}</div><p className="small muted">بررسی کن کاربر واردشده در جدول admin_users ثبت شده باشد و اسکریپت پایگاه داده اجرا شده باشد.</p><button className="btn btn-dark full" onClick={signOut}>خروج و بازگشت</button></div></div>
-      }
+    if (cloudError) {
+      return <div className="login-wrap"><div className="login-card"><div className="login-icon"><ShieldCheck/></div><h1>دسترسی پنل مدیریت</h1><p className="muted">ورود انجام شده، اما دریافت اطلاعات پنل با خطا روبه‌رو شد.</p><div className="error-box">{cloudError}</div><button className="btn btn-dark full" onClick={signOut}>خروج و بازگشت</button></div></div>
+    }
     return <AdminScreen
       categories={categories} products={products} settings={settings} settingsDraft={settingsDraft} setSettingsDraft={setSettingsDraft} revisions={revisions}
       activeTab={adminTab} setActiveTab={setAdminTab} onOpenMenu={openMenu} onOpenHome={openHome} onPreview={openPreview}
-      onPublish={publishMenu} publishBusy={publishBusy} isDemo={isDemo} onAddProduct={() => setEditingProduct(blankProduct(products.length))}
+      onPublish={publishMenu} publishBusy={publishBusy} onAddProduct={() => setEditingProduct(blankProduct(products.length))}
       onEditProduct={setEditingProduct} editingProduct={editingProduct} onDeleteProduct={deleteProduct} onSaveProduct={saveProduct} onMoveProduct={moveProduct} onMoveCategory={moveCategory} onRestoreRevision={restoreRevision}
       onAddCategory={() => setEditingCategory(blankCategory(categories.length))} onEditCategory={setEditingCategory} editingCategory={editingCategory}
       onDeleteCategory={deleteCategory} onSaveCategory={saveCategory} onSaveSettings={saveSettings}
@@ -1289,21 +1142,21 @@ type AdminProps = {
   categories: Category[]; products: Product[]; settings: MenuSettings; settingsDraft: MenuSettings; setSettingsDraft: (v: MenuSettings) => void; revisions: Revision[];
   activeTab: 'overview' | 'products' | 'categories' | 'design' | 'settings' | 'history';
   setActiveTab: (v: AdminProps['activeTab']) => void; onOpenMenu: () => void; onOpenHome: () => void; onPreview: (draftSettings?: MenuSettings) => void;
-  onPublish: () => void; publishBusy: boolean; isDemo: boolean; onAddProduct: () => void;
+  onPublish: () => void; publishBusy: boolean; onAddProduct: () => void;
   onEditProduct: (v: Product | null) => void; editingProduct: Product | null; onMoveProduct: (product: Product, direction: -1 | 1) => void; onMoveCategory: (category: Category, direction: -1 | 1) => void; onRestoreRevision: (revision: Revision) => void; onDeleteProduct: (id: string) => void; onSaveProduct: (v: Product) => Promise<boolean>;
   onAddCategory: () => void; onEditCategory: (v: Category | null) => void; editingCategory: Category | null; onDeleteCategory: (id: string) => void;
   onSaveCategory: (v: Category) => Promise<boolean>; onSaveSettings: (v: MenuSettings) => Promise<boolean>;
   query: string; setQuery: (v: string) => void; categoryFilter: string; setCategoryFilter: (v: string) => void;
   bulkPercent: string; setBulkPercent: (v: string) => void; showBulk: boolean; setShowBulk: (v: boolean) => void;
   onBulkAdjust: () => void; onExport: () => void; onImport: (e: ChangeEvent<HTMLInputElement>) => void;
-  importBusy: boolean; onSignOut: () => void; uploadImage: (file: File) => Promise<string>; uploadVideo: (file: File) => Promise<string>; uploadFont: (file: File) => Promise<string>;
+  importBusy: boolean; onSignOut: () => void; uploadImage: (file: File) => Promise<UploadedMedia>; uploadVideo: (file: File) => Promise<UploadedMedia>; uploadFont: (file: File) => Promise<string>;
   notice: { type: 'success' | 'error' | 'info'; text: string } | null; onDismissNotice: () => void;
 }
 
 function AdminScreen(props: AdminProps) {
   const {
     categories, products, settings, settingsDraft, setSettingsDraft, revisions, activeTab, setActiveTab, onOpenMenu, onOpenHome, onPreview, onPublish,
-    publishBusy, isDemo, onAddProduct, onEditProduct, onDeleteProduct, onAddCategory, onEditCategory, onMoveCategory, onRestoreRevision,
+    publishBusy, onAddProduct, onEditProduct, onDeleteProduct, onAddCategory, onEditCategory, onMoveCategory, onRestoreRevision,
     onDeleteCategory, onSaveSettings, query, setQuery, categoryFilter, setCategoryFilter, bulkPercent,
     setBulkPercent, showBulk, setShowBulk, onBulkAdjust, onExport, onImport, importBusy, onSignOut,
     notice, onDismissNotice,
@@ -1343,7 +1196,7 @@ function AdminScreen(props: AdminProps) {
         {nav.map((item) => <button key={item.id} title={item.label} className={activeTab === item.id ? 'active' : ''} onClick={() => setActiveTab(item.id)}><item.icon size={17}/><span>{item.label}</span>{activeTab === item.id && <i/>}</button>)}
       </nav>
       <div className="sidebar-bottom">
-        <div className="sidebar-status"><span className="status-dot"/><div><strong>{isDemo ? 'حالت آزمایشی' : 'اتصال ابری'}</strong><small>{isDemo ? 'ذخیره در همین مرورگر' : 'Supabase connected'}</small></div></div>
+        <div className="sidebar-status"><span className="status-dot"/><div><strong>اتصال سرور فعال</strong><small>PHP API · MariaDB</small></div></div>
         <button className="sidebar-back" onClick={onOpenHome}><ExternalLink size={16}/> مشاهده صفحه اصلی</button>
         <button className="sidebar-back" onClick={onOpenMenu}><Coffee size={16}/> مشاهده منو</button>
         <button className="sidebar-back" onClick={onSignOut}><LogOut size={16}/> خروج از پنل</button>
@@ -1354,7 +1207,6 @@ function AdminScreen(props: AdminProps) {
       <header className="admin-topbar">
         <div className="admin-breadcrumb"><span>پنل مدیریت</span><ChevronLeft size={14}/><strong>{titleMap[activeTab][0]}</strong></div>
         <div className="admin-top-actions">
-          {isDemo && <span className="demo-chip"><span/> DEMO MODE</span>}
           <button className="btn btn-light btn-small" onClick={() => onPreview(settingsDraft)}><Eye size={15}/> پیش‌نمایش</button>
           <button className="icon-button top-logout" onClick={onSignOut} title="خروج از پنل"><LogOut size={15}/></button>
           <button className="btn btn-dark btn-small" onClick={onPublish} disabled={publishBusy}>{publishBusy ? <span className="spinner small"/> : <Upload size={15}/>} انتشار منو</button>
@@ -1364,7 +1216,6 @@ function AdminScreen(props: AdminProps) {
       <div className="admin-content">
         <div className="page-title-row"><div><div className="eyebrow">{titleMap[activeTab][1]}</div><h1>{titleMap[activeTab][0]}</h1></div><div className="page-date"><Clock3 size={14}/> {new Intl.DateTimeFormat('fa-IR', { dateStyle: 'medium' }).format(new Date())}</div></div>
 
-        {isDemo && <div className="demo-banner"><Sparkles size={17}/><div><strong>نسخه نمایشی فعال است</strong><span>تغییرات فعلاً فقط در همین مرورگر ذخیره می‌شوند. برای استفاده واقعی، پروژه را به Supabase متصل کن.</span></div></div>}
 
         {activeTab === 'overview' && <>
           <div className="stats-grid">
@@ -1415,7 +1266,7 @@ function AdminScreen(props: AdminProps) {
 
         {activeTab === 'settings' && <SettingsPanel settings={settingsDraft} setSettings={setSettingsDraft} onSave={() => onSaveSettings(settingsDraft)} uploadImage={props.uploadImage} uploadVideo={props.uploadVideo}/ >}
 
-        {activeTab === 'history' && <section className="panel-card history-panel"><div className="panel-heading"><div><h2>نسخه‌های منتشرشده</h2><p>تاریخچه انتشار منو برای بررسی تغییرات</p></div><History size={19}/></div>{revisions.length === 0 ? <div className="empty-inline">هنوز نسخه‌ای منتشر نشده است.</div> : <div className="history-list">{revisions.map((revision, index) => <div className="history-item" key={revision.id}><div className="history-marker">{index === 0 ? <Check size={15}/> : <Clock3 size={15}/>}</div><div className="history-details"><strong>نسخه {revision.version}</strong><span>{revision.summary || 'انتشار منو'}</span><small>{new Date(revision.published_at).toLocaleString('fa-IR')}</small></div>{index === 0 && <span className="current-version">نسخه فعلی</span>}<button className="btn btn-light btn-small" onClick={() => onRestoreRevision(revision)}><RotateCcw size={13}/> بارگذاری پیش‌نویس</button></div>)}</div>}</section>}
+        {activeTab === 'history' && <section className="panel-card history-panel"><div className="panel-heading"><div><h2>نسخه‌های منتشرشده</h2><p>تاریخچه انتشار منو برای بررسی تغییرات</p></div><History size={19}/></div>{revisions.length === 0 ? <div className="empty-inline">هنوز نسخه‌ای منتشر نشده است.</div> : <div className="history-list">{revisions.map((revision, index) => <div className="history-item" key={revision.id}><div className="history-marker">{index === 0 ? <Check size={15}/> : <Clock3 size={15}/>}</div><div className="history-details"><strong>نسخه {revision.version_label}</strong><span>{revision.summary || 'انتشار منو'}</span><small>{new Date(revision.published_at).toLocaleString('fa-IR')}</small></div>{index === 0 && <span className="current-version">نسخه فعلی</span>}<button className="btn btn-light btn-small" onClick={() => onRestoreRevision(revision)}><RotateCcw size={13}/> بارگذاری پیش‌نویس</button></div>)}</div>}</section>}
       </div>
     </main>
 
@@ -1430,7 +1281,7 @@ function StatCard({ label, value, icon, note }: { label: string; value: number; 
 
 function ProductEditor({ product, categories, currency, onClose, onSave, uploadImage }: {
   product: Product; categories: Category[]; currency: string; onClose: () => void;
-  onSave: (v: Product) => Promise<boolean>; uploadImage: (file: File) => Promise<string>;
+  onSave: (v: Product) => Promise<boolean>; uploadImage: (file: File) => Promise<UploadedMedia>;
 }) {
   const [draft, setDraft] = useState<Product>({ ...product, variants: product.variants || [] })
   const [variantsText, setVariantsText] = useState((product.variants || []).map((v) => `${v.name_fa} | ${v.name_en} | ${v.price}`).join('\n'))
@@ -1441,7 +1292,7 @@ function ProductEditor({ product, categories, currency, onClose, onSave, uploadI
   const handleImage = async (file?: File) => {
     if (!file) return
     setUploading(true); setError('')
-    try { update('image_url', await uploadImage(file)) } catch (e: any) { setError(e?.message || 'بارگذاری تصویر ناموفق بود.') }
+    try { const media = await uploadImage(file); update('image_url', media.public_url); update('image_media_id', media.id) } catch (e: any) { setError(e?.message || 'بارگذاری تصویر ناموفق بود.') }
     finally { setUploading(false) }
   }
   const submit = async (event: FormEvent) => {
@@ -1477,7 +1328,7 @@ function ProductEditor({ product, categories, currency, onClose, onSave, uploadI
         <div className="form-two"><label>توضیحات فارسی<textarea value={draft.description_fa} onChange={(e) => update('description_fa', e.target.value)} placeholder="ترکیبات و توضیحات محصول..." rows={3}/></label><label>توضیحات انگلیسی<textarea dir="ltr" value={draft.description_en} onChange={(e) => update('description_en', e.target.value)} placeholder="Ingredients and description..." rows={3}/></label></div>
         <div className="form-two"><label>قیمت پایه<input type="number" min="0" step="0.01" value={draft.price ?? ''} onChange={(e) => update('price', e.target.value === '' ? null : Number(e.target.value))} placeholder="قیمت"/></label><div className="currency-hint"><span>واحد پول فعلی</span><strong>{currency || 'تعریف نشده'}</strong></div></div>
         <label>تنوع و اندازه (اختیاری)<textarea dir="auto" value={variantsText} onChange={(e) => setVariantsText(e.target.value)} rows={3} placeholder={'هر خط: نام فارسی | نام انگلیسی | قیمت\nمثلاً کوچک | Small | 85000'}/><small className="field-help">برای محصول بدون تنوع، این قسمت را خالی بگذار.</small></label>
-        <div className="image-upload-block"><div className="image-upload-preview">{draft.image_url ? <img src={draft.image_url} alt="پیش‌نمایش"/> : <ImagePlus size={23}/>}</div><div><strong>تصویر محصول</strong><small>JPG، PNG یا WEBP · حداکثر ۵ مگابایت</small><label className="btn btn-light btn-small upload-trigger"><Upload size={14}/>{uploading ? 'در حال بارگذاری...' : 'انتخاب تصویر'}<input type="file" accept="image/jpeg,image/png,image/webp,image/avif" onChange={(e) => handleImage(e.target.files?.[0])} disabled={uploading}/></label></div>{draft.image_url && <button type="button" className="text-button remove-image" onClick={() => update('image_url', '')}>حذف تصویر</button>}</div>
+        <div className="image-upload-block"><div className="image-upload-preview">{draft.image_url ? <img src={draft.image_url} alt="پیش‌نمایش"/> : <ImagePlus size={23}/>}</div><div><strong>تصویر محصول</strong><small>JPG، PNG، WEBP یا AVIF · حداکثر ۵ مگابایت</small><label className="btn btn-light btn-small upload-trigger"><Upload size={14}/>{uploading ? 'در حال بارگذاری...' : 'انتخاب تصویر'}<input type="file" accept="image/jpeg,image/png,image/webp,image/avif" onChange={(e) => handleImage(e.target.files?.[0])} disabled={uploading}/></label></div>{draft.image_url && <button type="button" className="text-button remove-image" onClick={() => { update('image_url', ''); update('image_media_id', null) }}>حذف تصویر</button>}</div>
         <div className="toggle-row"><label><input type="checkbox" checked={draft.is_active} onChange={(e) => update('is_active', e.target.checked)}/> نمایش در منو</label><label><input type="checkbox" checked={draft.is_available} onChange={(e) => update('is_available', e.target.checked)}/> موجود است</label><label><input type="checkbox" checked={draft.is_featured} onChange={(e) => update('is_featured', e.target.checked)}/> پیشنهاد کافه</label></div>
         {error && <div className="error-box">{error}</div>}
         <div className="modal-footer"><button type="button" className="btn btn-light" onClick={onClose}>انصراف</button><button type="submit" className="btn btn-dark" disabled={busy || uploading}>{busy ? 'در حال ذخیره...' : 'ذخیره محصول'} <Check size={16}/></button></div>
@@ -1487,7 +1338,7 @@ function ProductEditor({ product, categories, currency, onClose, onSave, uploadI
 }
 
 function CategoryEditor({ category, onClose, onSave, uploadImage }: {
-  category: Category; onClose: () => void; onSave: (v: Category) => Promise<boolean>; uploadImage: (file: File) => Promise<string>;
+  category: Category; onClose: () => void; onSave: (v: Category) => Promise<boolean>; uploadImage: (file: File) => Promise<UploadedMedia>;
 }) {
   const [draft, setDraft] = useState<Category>({ ...category })
   const [busy, setBusy] = useState(false)
@@ -1497,7 +1348,7 @@ function CategoryEditor({ category, onClose, onSave, uploadImage }: {
   const handleImage = async (file?: File) => {
     if (!file) return
     setUploading(true); setError('')
-    try { update('image_url', await uploadImage(file)) } catch (e: any) { setError(e?.message || 'بارگذاری تصویر ناموفق بود.') }
+    try { const media = await uploadImage(file); update('image_url', media.public_url); update('image_media_id', media.id) } catch (e: any) { setError(e?.message || 'بارگذاری تصویر ناموفق بود.') }
     finally { setUploading(false) }
   }
   const submit = async (event: FormEvent) => {
@@ -1516,7 +1367,7 @@ function CategoryEditor({ category, onClose, onSave, uploadImage }: {
       <div className="modal-header"><div><div className="eyebrow">CATEGORY EDITOR</div><h2>{category.name_fa || category.name_en ? 'ویرایش دسته‌بندی' : 'دسته‌بندی جدید'}</h2></div><button className="icon-button" onClick={onClose}><X size={18}/></button></div>
       <form className="editor-form" onSubmit={submit}>
         <div className="form-two"><label>نام فارسی<input value={draft.name_fa} onChange={(e) => update('name_fa', e.target.value)} placeholder="مثلاً نوشیدنی سرد"/></label><label>نام انگلیسی<input dir="ltr" value={draft.name_en} onChange={(e) => update('name_en', e.target.value)} placeholder="e.g. Cold Drinks"/></label></div>
-        <div className="image-upload-block"><div className="image-upload-preview">{draft.image_url ? <img src={draft.image_url} alt=""/> : <ImagePlus size={23}/>}</div><div><strong>تصویر دسته‌بندی (اختیاری)</strong><small>تصویر مربعی یا افقی</small><label className="btn btn-light btn-small upload-trigger"><Upload size={14}/>{uploading ? 'در حال بارگذاری...' : 'انتخاب تصویر'}<input type="file" accept="image/jpeg,image/png,image/webp,image/avif" onChange={(e) => handleImage(e.target.files?.[0])} disabled={uploading}/></label></div>{draft.image_url && <button type="button" className="text-button remove-image" onClick={() => update('image_url', '')}>حذف تصویر</button>}</div>
+        <div className="image-upload-block"><div className="image-upload-preview">{draft.image_url ? <img src={draft.image_url} alt=""/> : <ImagePlus size={23}/>}</div><div><strong>تصویر دسته‌بندی (اختیاری)</strong><small>تصویر مربعی یا افقی</small><label className="btn btn-light btn-small upload-trigger"><Upload size={14}/>{uploading ? 'در حال بارگذاری...' : 'انتخاب تصویر'}<input type="file" accept="image/jpeg,image/png,image/webp,image/avif" onChange={(e) => handleImage(e.target.files?.[0])} disabled={uploading}/></label></div>{draft.image_url && <button type="button" className="text-button remove-image" onClick={() => { update('image_url', ''); update('image_media_id', null) }}>حذف تصویر</button>}</div>
         <label className="checkbox-line"><input type="checkbox" checked={draft.is_active} onChange={(e) => update('is_active', e.target.checked)}/> این دسته در منوی عمومی نمایش داده شود</label>
         {error && <div className="error-box">{error}</div>}
         <div className="modal-footer"><button type="button" className="btn btn-light" onClick={onClose}>انصراف</button><button type="submit" className="btn btn-dark" disabled={busy || uploading}>{busy ? 'در حال ذخیره...' : 'ذخیره دسته‌بندی'} <Check size={16}/></button></div>
@@ -1764,7 +1615,7 @@ function CheckField({ label, checked, onChange }: { label: string; checked: bool
 }
 
 function SettingsPanel({ settings, setSettings, onSave, uploadImage, uploadVideo }: {
-  settings: MenuSettings; setSettings: (v: MenuSettings) => void; onSave: () => Promise<boolean>; uploadImage: (file: File) => Promise<string>; uploadVideo: (file: File) => Promise<string>;
+  settings: MenuSettings; setSettings: (v: MenuSettings) => void; onSave: () => Promise<boolean>; uploadImage: (file: File) => Promise<UploadedMedia>; uploadVideo: (file: File) => Promise<UploadedMedia>;
 }) {
   const [busy, setBusy] = useState(false)
   const [uploading, setUploading] = useState(false)
@@ -1780,19 +1631,19 @@ function SettingsPanel({ settings, setSettings, onSave, uploadImage, uploadVideo
   const handleLogo = async (file?: File) => {
     if (!file) return
     setUploading(true); setError('')
-    try { update('logo_url', await uploadImage(file)) } catch (e: any) { setError(e?.message || 'بارگذاری لوگو ناموفق بود.') }
+    try { const media = await uploadImage(file); update('logo_url', media.public_url); update('logo_media_id', media.id) } catch (e: any) { setError(e?.message || 'بارگذاری لوگو ناموفق بود.') }
     finally { setUploading(false) }
   }
   const handleHomeImage = async (key: 'hero_image_url' | 'gallery_image_1_url' | 'gallery_image_2_url', file?: File) => {
     if (!file) return
     setUploading(true); setError('')
-    try { update(key, await uploadImage(file)) } catch (e: any) { setError(e?.message || 'بارگذاری تصویر ناموفق بود.') }
+    try { const media = await uploadImage(file); update(key, media.public_url); update(`${key.replace('_url', '')}_media_id` as keyof MenuSettings, media.id) } catch (e: any) { setError(e?.message || 'بارگذاری تصویر ناموفق بود.') }
     finally { setUploading(false) }
   }
   const handleHomeVideo = async (file?: File) => {
     if (!file) return
     setUploadingVideo(true); setError('')
-    try { update('hero_video_url', await uploadVideo(file)) } catch (e: any) { setError(e?.message || 'بارگذاری ویدیو ناموفق بود.') }
+    try { const media = await uploadVideo(file); update('hero_video_url', media.public_url); update('hero_video_media_id', media.id) } catch (e: any) { setError(e?.message || 'بارگذاری ویدیو ناموفق بود.') }
     finally { setUploadingVideo(false) }
   }
   return <div className="settings-layout">
@@ -1807,13 +1658,13 @@ function SettingsPanel({ settings, setSettings, onSave, uploadImage, uploadVideo
           <div className="home-media-upload-card"><img src={settings.gallery_image_2_url || defaultSettings.gallery_image_2_url} alt="تصویر گالری دو"/><div><strong>تصویر گالری ۲</strong><label className="btn btn-light btn-small upload-trigger">{uploading ? 'در حال بارگذاری...' : 'جایگزینی تصویر'}<input type="file" accept="image/jpeg,image/png,image/webp,image/avif" onChange={(e) => { void handleHomeImage('gallery_image_2_url', e.currentTarget.files?.[0]); e.currentTarget.value = '' }} disabled={uploading}/></label></div></div>
         </div>
         <div className="form-two home-video-fields"><label>لینک ویدیو (اختیاری)<input dir="ltr" value={settings.hero_video_url} onChange={(e) => update('hero_video_url', e.target.value)} placeholder="MP4 / WebM / YouTube / Vimeo URL"/></label><div className="video-upload-field"><span>یا بارگذاری فایل ویدیو</span><label className="btn btn-light btn-small upload-trigger"><Video size={14}/>{uploadingVideo ? 'در حال بارگذاری...' : 'انتخاب ویدیو'}<input type="file" accept="video/mp4,video/webm" onChange={(e) => { void handleHomeVideo(e.currentTarget.files?.[0]); e.currentTarget.value = '' }} disabled={uploadingVideo}/></label></div></div>
-        <small className="settings-help">ویدیو در صورت ثبت لینک یا بارگذاری، جایگزین تصویر اصلی می‌شود. در حالت متصل به Supabase، فایل ویدیو تا ۵۰ مگابایت پشتیبانی می‌شود.</small>
+        <small className="settings-help">ویدیو در صورت ثبت لینک یا بارگذاری، جایگزین تصویر اصلی می‌شود. فایل‌های MP4 و WebM تا ۵۰ مگابایت روی هاست ذخیره می‌شوند.</small>
       </div>
       <div className="settings-section"><div className="settings-section-title">تنظیمات منو</div><div className="form-two"><label>واحد پول<select value={settings.currency} onChange={(e) => update('currency', e.target.value)}><option value="تومان">تومان</option><option value="ریال">ریال</option><option value="EUR">EUR (€)</option><option value="USD">USD ($)</option><option value="GBP">GBP (£)</option><option value="AED">AED</option><option value="TRY">TRY (₺)</option></select></label><label>زبان پیش‌فرض<select value={settings.default_language} onChange={(e) => update('default_language', e.target.value)}><option value="fa">فارسی</option><option value="en">English</option></select></label></div><label className="checkbox-line"><input type="checkbox" checked={settings.show_prices} onChange={(e) => update('show_prices', e.target.checked)}/> نمایش قیمت محصولات در منوی عمومی</label></div>
       {error && <div className="error-box">{error}</div>}
       <div className="settings-save-row"><span>تغییرات پس از ذخیره و انتشار در سایت نمایش داده می‌شوند.</span><button className="btn btn-dark" onClick={save} disabled={busy || uploading || uploadingVideo}>{busy ? 'در حال ذخیره...' : 'ذخیره تنظیمات'} <Check size={16}/></button></div>
     </section>
-    <aside className="panel-card settings-side-card"><div className="settings-side-icon"><Languages size={21}/></div><h3>منوی دوزبانه</h3><p>برای هر محصول و دسته‌بندی، نام و توضیحات فارسی و انگلیسی تعریف کن. مشتری می‌تواند زبان منو را تغییر دهد.</p><div className="language-preview"><span>فارسی</span><span className="language-line"/><span>ENGLISH</span></div><div className="qr-settings"><QRCodeSVG value={`${window.location.origin}${window.location.pathname}#/menu`} size={126} bgColor="#faf9f6" fgColor="#292923" includeMargin/><div><strong>QR Code منو</strong><small>این کد را چاپ کن و روی میزها قرار بده.</small><button type="button" className="text-button" onClick={() => downloadQrSvg()}><Download size={13}/> دریافت QR</button></div></div><div className="settings-side-icon second"><ShieldCheck size={21}/></div><h3>مدیریت امن</h3><p>در نسخه متصل به Supabase، ورود مدیر و مجوز ویرایش از طریق احراز هویت و سیاست‌های دسترسی پایگاه داده کنترل می‌شود.</p></aside>
+    <aside className="panel-card settings-side-card"><div className="settings-side-icon"><Languages size={21}/></div><h3>منوی دوزبانه</h3><p>برای هر محصول و دسته‌بندی، نام و توضیحات فارسی و انگلیسی تعریف کن. مشتری می‌تواند زبان منو را تغییر دهد.</p><div className="language-preview"><span>فارسی</span><span className="language-line"/><span>ENGLISH</span></div><div className="qr-settings"><QRCodeSVG value={`${window.location.origin}${window.location.pathname}#/menu`} size={126} bgColor="#faf9f6" fgColor="#292923" includeMargin/><div><strong>QR Code منو</strong><small>این کد را چاپ کن و روی میزها قرار بده.</small><button type="button" className="text-button" onClick={() => downloadQrSvg()}><Download size={13}/> دریافت QR</button></div></div><div className="settings-side-icon second"><ShieldCheck size={21}/></div><h3>مدیریت امن</h3><p>ورود مدیر با Session امن سمت سرور انجام می‌شود و هر عملیات مدیریتی در PHP API مجوزسنجی می‌شود.</p></aside>
   </div>
 }
 

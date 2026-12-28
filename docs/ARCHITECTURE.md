@@ -5,7 +5,7 @@
 
 ## ۱. هدف و اصول پایه
 
-هدف، تبدیل برنامه فعلی React/Supabase به یک برنامه مستقل با React، PHP و MariaDB است؛ بدون بازطراحی غیرضروری رابط کاربری و با حفظ رفتارهای فعلی.
+هدف، ارائه یک برنامه مستقل با React، PHP و MariaDB است؛ بدون بازطراحی غیرضروری رابط کاربری و با حفظ رفتارهای فعلی محصول.
 
 اصول الزام‌آور:
 
@@ -231,6 +231,7 @@ ModuleName/
 | POST | `/admin/products/bulk-price` | تغییر گروهی قیمت پایه |
 | GET/PUT | `/admin/settings` | دریافت و ذخیره تنظیمات Draft |
 | GET | `/admin/draft` | Snapshot پیش‌نویس برای پنل و Preview |
+| POST | `/admin/draft/import` | جایگزینی اتمیک Draft از فایل JSON معتبر |
 | POST | `/admin/publish` | انتشار Draft |
 | GET | `/admin/revisions` | تاریخچه انتشار |
 | GET | `/admin/revisions/{id}` | مشاهده Snapshot یک نسخه |

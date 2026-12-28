@@ -1,7 +1,4 @@
-import type { Category, DesignSettings, MenuSettings, Product, Revision } from './types'
-
-export const DEMO_KEY = 'cafe-menu-demo-v4'
-const LEGACY_DEMO_KEY = 'cafe-menu-demo-v3'
+import type { Category, DesignSettings, MenuSettings, Product } from './types'
 
 export const defaultDesign: DesignSettings = {
   defaultTheme: 'light',
@@ -107,6 +104,10 @@ function safeMediaUrl(value: unknown, fallback: string, kind: 'image' | 'video')
   if (kind === 'image' && /^data:image\/(?:jpeg|png|webp|avif);base64,[a-z0-9+/=]+$/i.test(trimmed)) return trimmed
   if (kind === 'video' && /^data:video\/(?:mp4|webm);base64,[a-z0-9+/=]+$/i.test(trimmed)) return trimmed
   return fallback
+}
+
+function safeMediaId(value: unknown): string | null {
+  return typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value) ? value : null
 }
 
 export function mergeDesign(value?: Partial<DesignSettings> | null): DesignSettings {
@@ -217,10 +218,15 @@ export function mergeMenuSettings(value?: Partial<MenuSettings> | null): MenuSet
     address_fa: safeText(source.address_fa, defaultSettings.address_fa, 400),
     address_en: safeText(source.address_en, defaultSettings.address_en, 400),
     logo_url: safeMediaUrl(source.logo_url, defaultSettings.logo_url, 'image'),
+    logo_media_id: safeMediaId(source.logo_media_id),
     hero_image_url: safeMediaUrl(source.hero_image_url, defaultSettings.hero_image_url, 'image'),
+    hero_image_media_id: safeMediaId(source.hero_image_media_id),
     hero_video_url: safeMediaUrl(source.hero_video_url, '', 'video'),
+    hero_video_media_id: safeMediaId(source.hero_video_media_id),
     gallery_image_1_url: safeMediaUrl(source.gallery_image_1_url, defaultSettings.gallery_image_1_url, 'image'),
+    gallery_image_1_media_id: safeMediaId(source.gallery_image_1_media_id),
     gallery_image_2_url: safeMediaUrl(source.gallery_image_2_url, defaultSettings.gallery_image_2_url, 'image'),
+    gallery_image_2_media_id: safeMediaId(source.gallery_image_2_media_id),
     currency: safeText(source.currency, defaultSettings.currency, 16),
     default_language: safeChoice(source.default_language, ['fa', 'en'] as const, defaultSettings.default_language),
     show_prices: safeBoolean(source.show_prices, defaultSettings.show_prices),
@@ -237,40 +243,19 @@ export const defaultSettings: MenuSettings = {
   address_fa: '',
   address_en: '',
   logo_url: '/brand/logo.webp',
+  logo_media_id: null,
   hero_image_url: '/brand/courtyard-hero.webp',
+  hero_image_media_id: null,
   hero_video_url: '',
+  hero_video_media_id: null,
   gallery_image_1_url: '/brand/gallery-coffee.webp',
+  gallery_image_1_media_id: null,
   gallery_image_2_url: '/brand/gallery-interior.webp',
+  gallery_image_2_media_id: null,
   currency: 'تومان',
   default_language: 'fa',
   show_prices: true,
   design: defaultDesign,
-}
-
-export const sampleCategories: Category[] = [
-  { id: 'cat-coffee', name_fa: 'قهوه گرم', name_en: 'Hot Coffee', sort_order: 0, is_active: true },
-  { id: 'cat-cold', name_fa: 'نوشیدنی سرد', name_en: 'Cold Drinks', sort_order: 1, is_active: true },
-  { id: 'cat-breakfast', name_fa: 'صبحانه', name_en: 'Breakfast', sort_order: 2, is_active: true },
-  { id: 'cat-dessert', name_fa: 'کیک و دسر', name_en: 'Desserts', sort_order: 3, is_active: true },
-]
-
-export const sampleProducts: Product[] = [
-  { id: 'p-espresso', category_id: 'cat-coffee', name_fa: 'اسپرسو', name_en: 'Espresso', description_fa: 'اسپرسو دبل با دانه قهوه تخصصی.', description_en: 'Double shot of specialty coffee.', price: null, variants: [], is_available: true, is_active: true, is_featured: false, sort_order: 0 },
-  { id: 'p-americano', category_id: 'cat-coffee', name_fa: 'آمریکانو', name_en: 'Americano', description_fa: 'اسپرسو و آب داغ.', description_en: 'Espresso topped with hot water.', price: null, variants: [], is_available: true, is_active: true, is_featured: false, sort_order: 1 },
-  { id: 'p-cappuccino', category_id: 'cat-coffee', name_fa: 'کاپوچینو', name_en: 'Cappuccino', description_fa: 'اسپرسو، شیر بخار داده‌شده و فوم شیر.', description_en: 'Espresso, steamed milk and milk foam.', price: null, variants: [], is_available: true, is_active: true, is_featured: true, sort_order: 2 },
-  { id: 'p-flatwhite', category_id: 'cat-coffee', name_fa: 'فلت وایت', name_en: 'Flat White', description_fa: 'اسپرسو با شیر بافت‌دار و فوم لطیف.', description_en: 'Espresso with silky textured milk.', price: null, variants: [], is_available: true, is_active: true, is_featured: false, sort_order: 3 },
-  { id: 'p-iced-latte', category_id: 'cat-cold', name_fa: 'آیس لاته', name_en: 'Iced Latte', description_fa: 'اسپرسو، شیر سرد و یخ.', description_en: 'Espresso, cold milk and ice.', price: null, variants: [], is_available: true, is_active: true, is_featured: false, sort_order: 0 },
-  { id: 'p-coldbrew', category_id: 'cat-cold', name_fa: 'کلد برو', name_en: 'Cold Brew', description_fa: 'قهوه دم‌آوری سرد با طعمی ملایم.', description_en: 'Slow-steeped coffee with a smooth taste.', price: null, variants: [], is_available: true, is_active: true, is_featured: false, sort_order: 1 },
-  { id: 'p-breakfast', category_id: 'cat-breakfast', name_fa: 'صبحانه مخصوص', name_en: 'House Breakfast', description_fa: 'ترکیب صبحانه روز کافه.', description_en: 'A selection from the café breakfast menu.', price: null, variants: [], is_available: true, is_active: true, is_featured: true, sort_order: 0 },
-  { id: 'p-cheesecake', category_id: 'cat-dessert', name_fa: 'چیزکیک', name_en: 'Cheesecake', description_fa: 'چیزکیک روز بافت نرم و خامه‌ای.', description_en: 'A creamy, soft cheesecake of the day.', price: null, variants: [], is_available: true, is_active: true, is_featured: false, sort_order: 0 },
-]
-
-export type DemoState = {
-  categories: Category[]
-  products: Product[]
-  settings: MenuSettings
-  publication: any
-  revisions: Revision[]
 }
 
 const legacyDefaultColors: Partial<Record<keyof DesignSettings['colors'], string>> = {
@@ -347,61 +332,6 @@ function migrateLegacyDesign(value?: Partial<DesignSettings> | null): DesignSett
   return { ...current, colors, layout, typography, homepage }
 }
 
-export function loadDemoState(): DemoState {
-  try {
-    const currentStored = window.localStorage.getItem(DEMO_KEY)
-    const legacyStored = currentStored ? null : window.localStorage.getItem(LEGACY_DEMO_KEY)
-    const stored = currentStored || legacyStored
-    if (stored) {
-      const parsed = JSON.parse(stored) as Partial<DemoState>
-      if (Array.isArray(parsed.categories) && Array.isArray(parsed.products) && parsed.settings) {
-        // Migrate only known, untouched previous defaults. User-customized values remain intact.
-        const settings = mergeMenuSettings({
-          ...parsed.settings,
-          design: migrateLegacyDesign(parsed.settings.design),
-        })
-        let publication = parsed.publication || null
-        if (publication?.settings) {
-          publication = {
-            ...publication,
-            settings: mergeMenuSettings({
-              ...publication.settings,
-              design: migrateLegacyDesign(publication.settings.design),
-            }),
-          }
-        }
-        const state: DemoState = {
-          categories: parsed.categories,
-          products: parsed.products,
-          settings,
-          publication,
-          revisions: Array.isArray(parsed.revisions) ? parsed.revisions : [],
-        }
-        // Persist safe migrations to the active key; the legacy key remains as a safety copy.
-        try { saveDemoState(state) } catch (error) { console.warn('Could not save migrated demo data:', error) }
-        return state
-      }
-    }
-  } catch (error) {
-    console.warn('Could not read the local demo data:', error)
-  }
-  const initial: DemoState = {
-    categories: sampleCategories,
-    products: sampleProducts,
-    settings: defaultSettings,
-    publication: null,
-    revisions: [],
-  }
-  initial.publication = makeSnapshot(initial.settings, initial.categories, initial.products)
-  try { saveDemoState(initial) } catch (error) { console.warn('Could not initialize the local demo storage:', error) }
-  return initial
-}
-
-export function saveDemoState(state: DemoState) {
-  if (typeof window === 'undefined' || !window.localStorage) throw new Error('Local storage is not available in this browser.')
-  localStorage.setItem(DEMO_KEY, JSON.stringify(state))
-}
-
 export function makeSnapshot(settings: MenuSettings, categories: Category[], products: Product[]) {
   const activeCategories = categories.filter((category) => category.is_active).sort((a, b) => a.sort_order - b.sort_order)
   const activeCategoryIds = new Set(activeCategories.map((category) => category.id))
@@ -417,7 +347,7 @@ export function makeSnapshot(settings: MenuSettings, categories: Category[], pro
 }
 
 export function makeId() {
-  // Supabase columns use UUIDs. Keep the fallback UUID-shaped for older browsers.
+  // Keep generated IDs UUID-shaped for the PHP/MariaDB API.
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID()
   const bytes = new Uint8Array(16)
   if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') crypto.getRandomValues(bytes)

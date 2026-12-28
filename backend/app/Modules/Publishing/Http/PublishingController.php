@@ -52,6 +52,18 @@ final class PublishingController
         return $this->success($this->service()->revisions());
     }
 
+    public function importDraft(Request $request): Response
+    {
+        $this->requireMutation($request);
+        $body = $this->body($request);
+        $draftVersion = $this->positiveInteger($body['expected_draft_version'] ?? null, 'expected_draft_version');
+        $snapshot = $body['snapshot'] ?? null;
+        if (!is_array($snapshot)) {
+            throw new HttpException(422, 'invalid_import_snapshot', 'A valid menu snapshot is required.');
+        }
+        return $this->success($this->service()->replaceDraft($snapshot, $draftVersion));
+    }
+
     /** @param array<string, string> $params */
     public function revision(Request $request, array $params): Response
     {
