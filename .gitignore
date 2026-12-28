@@ -25,3 +25,8 @@ Thumbs.db
 .vscode/*
 !.vscode/extensions.json
 !.vscode/settings.example.json
+
+# PHP application local configuration and runtime data
+/backend/config/local.php
+/backend/storage/*
+!/backend/storage/.gitkeep

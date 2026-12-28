@@ -76,6 +76,7 @@ hayat-gallery-cafe/
 ├── public/                      # فایل‌های ثابت همراه Build
 ├── backend/
 │   ├── public/api/index.php      # Front Controller برای API
+│   ├── app/bootstrap.php         # Bootstrap و Autoload
 │   ├── app/
 │   │   ├── Core/
 │   │   └── Modules/
@@ -89,7 +90,7 @@ hayat-gallery-cafe/
 └── ...
 ```
 
-مسیر دقیق Backend در Sprint 1 تثبیت می‌شود. مهم این است که مسیر توسعه از مسیر بسته نصب تفکیک شود و خروجی Production فقط فایل‌های موردنیاز هاست را داشته باشد.
+ساختار Backend در Sprint 1 تثبیت شده است. بسته نصب، `public/api/` را به `public_html/api/` و `app/`, `config/`, `database/` و `bin/` را به مسیرهای هم‌نام زیر `public_html` نگاشت می‌کند.
 
 ### ۴.۲ ساختار نصب زیر `public_html`
 
@@ -102,11 +103,13 @@ public_html/
 ├── api/
 │   └── index.php                 # API Front Controller
 ├── app/                          # Core و ماژول‌های PHP
+│   └── bootstrap.php             # Bootstrap و Autoload
 ├── config/
 │   ├── application.example.php
 │   └── local.php                 # تنظیمات واقعی؛ خارج از Git و غیرقابل دسترسی HTTP
 ├── database/
 │   └── migrations/
+├── bin/                          # ابزارهای CLI؛ دسترسی HTTP مسدود
 ├── storage/
 │   ├── logs/
 │   ├── cache/
@@ -206,7 +209,7 @@ ModuleName/
 |---|---|---|
 | GET | `/menu` | آخرین Snapshot منتشرشده |
 | GET | `/settings/public` | تنظیمات عمومی در صورت نیاز به Endpoint مستقل |
-| GET | `/health` | سلامت حداقلی و بدون افشای اطلاعات حساس |
+| GET | `/api/v1/health` | سلامت حداقلی و بدون افشای اطلاعات حساس |
 
 `GET /menu` منبع اصلی سایت عمومی است و شامل تنظیمات، دسته‌بندی‌ها، محصولات و شناسه/زمان انتشار می‌شود. Endpoint عمومی نباید پارامتر یا مسیر جایگزین برای خواندن Draft داشته باشد.
 

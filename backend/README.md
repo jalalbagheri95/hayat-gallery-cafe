@@ -1,0 +1,50 @@
+# Hayat Gallery Café Backend
+
+Backend is being implemented for PHP 8.3+ and MariaDB 10.6+. The application uses a small PSR-4-style autoloader and PDO; Composer is not required for the current foundation.
+
+## Local configuration
+
+Copy `config/application.example.php` to `config/local.php` and set the local MariaDB connection values. `config/local.php` is ignored by Git and must never be included in a Release package.
+
+```bash
+cp backend/config/application.example.php backend/config/local.php
+```
+
+The file must return the same nested array structure as the example. Environment variables `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD`, `APP_ENV` and `APP_DEBUG` can provide defaults; values in `local.php` override them.
+
+## Database migrations
+
+Run migrations from the repository root:
+
+```bash
+php backend/bin/migrate.php
+```
+
+The runner creates `schema_migrations`, validates the filename and SHA-256 checksum of each migration, and applies pending migrations in lexical order. A migration left in `running` or `failed` state blocks later migrations. Because MariaDB DDL can implicitly commit, failed migrations require manual review and recovery; the runner does not claim transactional rollback of DDL.
+
+## API development server
+
+```bash
+php -S 127.0.0.1:8081 -t backend/public/api backend/public/api/index.php
+```
+
+Health endpoint:
+
+```text
+GET http://127.0.0.1:8081/api/v1/health
+```
+
+It returns `200` only when a database connection and `SELECT 1` succeed. A missing or unavailable database returns a structured `503` without exposing credentials or connection details.
+
+## Tests and lint
+
+```bash
+find backend -type f -name '*.php' -print0 | xargs -0 -n1 php -l
+php backend/tests/run.php
+```
+
+Database integration tests require a disposable MariaDB 10.6+ database. Never point test commands at a live database.
+
+## Deployment layout
+
+The Release builder will map the Backend into `public_html`: `backend/public/api/` becomes `public_html/api/`; `backend/app/` (including `bootstrap.php`) becomes `public_html/app/`; `backend/config/` becomes `public_html/config/`; `backend/bin/` becomes `public_html/bin/`; and `backend/database/` becomes `public_html/database/`. The private application/config/database/bin directories are denied by Apache rules. Only the API front controller is exposed. The mapping and cPanel rewrite rules will be validated as part of the Release/Updater Sprint.
