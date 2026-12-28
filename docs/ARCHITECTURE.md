@@ -217,6 +217,7 @@ ModuleName/
 
 | Method | Path | کاربرد |
 |---|---|---|
+| GET | `/auth/csrf` | دریافت CSRF Token برای فرم ورود و عملیات بعدی |
 | POST | `/auth/login` | ورود |
 | POST | `/auth/logout` | خروج و نابودی Session |
 | GET | `/auth/me` | وضعیت مدیر جاری |
@@ -259,9 +260,10 @@ ModuleName/
 
 - Session سمت سرور؛ Cookie با `HttpOnly`, `Secure`, `SameSite=Lax` و Path محدود.
 - چرخش Session ID پس از ورود و تغییر سطح دسترسی؛ Idle Timeout و Absolute Timeout.
+- در محیط Production، Endpointهای Session بدون HTTPS درخواست را رد می‌کنند.
 - رمز عبور با `password_hash()`، بررسی با `password_verify()` و ارتقای تدریجی Hash با `password_needs_rehash()`.
 - CSRF Token برای تمام درخواست‌های تغییردهنده؛ SameSite به‌تنهایی کافی نیست.
-- Rate Limit ورود بر اساس ترکیب IP و شناسه ورود، با تأخیر/قفل موقت کنترل‌شده.
+- Rate Limit ورود با دو Bucket مستقل برای شناسه ورود و ترکیب شناسه ورود/IP، با قفل موقت کنترل‌شده.
 - بررسی مجوز در هر Controller/Use Case؛ مخفی کردن دکمه در React کنترل دسترسی نیست.
 - PDO Prepared Statements، محدودیت طول و نوع ورودی، جلوگیری از Mass Assignment.
 - Escape خروجی و سیاست مجاز URL؛ رد `javascript:`, `data:` نامجاز و URLهای ناخواسته.

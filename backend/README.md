@@ -12,6 +12,8 @@ cp backend/config/application.example.php backend/config/local.php
 
 The file must return the same nested array structure as the example. Environment variables `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD`, `APP_ENV` and `APP_DEBUG` can provide defaults; values in `local.php` override them.
 
+Set `app.environment` to `development` for local HTTP work. Production administrator sessions require HTTPS. Session cookies are HttpOnly and SameSite=Lax, with idle and absolute expiration.
+
 ## Database migrations
 
 Run migrations from the repository root:
@@ -19,6 +21,14 @@ Run migrations from the repository root:
 ```bash
 php backend/bin/migrate.php
 ```
+
+After migrations have completed, create the first administrator from a terminal:
+
+```bash
+php backend/bin/create-admin.php
+```
+
+The command prompts for an email, display name and a password of at least 12 characters. It hashes the password with Argon2id when available (otherwise PHP's default algorithm). It does not create a public setup endpoint.
 
 The runner creates `schema_migrations`, validates the filename and SHA-256 checksum of each migration, and applies pending migrations in lexical order. A migration left in `running` or `failed` state blocks later migrations. Because MariaDB DDL can implicitly commit, failed migrations require manual review and recovery; the runner does not claim transactional rollback of DDL.
 
@@ -35,6 +45,8 @@ GET http://127.0.0.1:8081/api/v1/health
 ```
 
 It returns `200` only when a database connection and `SELECT 1` succeed. A missing or unavailable database returns a structured `503` without exposing credentials or connection details.
+
+Authentication endpoints are `GET /api/v1/auth/csrf`, `POST /api/v1/auth/login`, `GET /api/v1/auth/me`, `POST /api/v1/auth/logout` and `POST /api/v1/auth/password`. Mutating endpoints require the `X-CSRF-Token` header. Login failures are rate-limited per account and per account/IP pair.
 
 ## Tests and lint
 

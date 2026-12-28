@@ -30,6 +30,16 @@ final class Config
                 'password' => self::environment('DB_PASSWORD', ''),
                 'charset' => 'utf8mb4',
             ],
+            'session' => [
+                'name' => 'HAYATSESSID',
+                'idle_timeout' => 1800,
+                'absolute_timeout' => 43200,
+            ],
+            'security' => [
+                'login_max_attempts' => 5,
+                'login_window_seconds' => 900,
+                'login_block_seconds' => 900,
+            ],
         ];
 
         $localFile = rtrim($configDirectory, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . 'local.php';

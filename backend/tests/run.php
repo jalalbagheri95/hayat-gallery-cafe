@@ -10,6 +10,7 @@ use Hayat\Core\Http\Kernel;
 use Hayat\Core\Http\Request;
 use Hayat\Core\Http\Response;
 use Hayat\Core\Http\Router;
+use Hayat\Core\Security\SessionManager;
 
 $config = require dirname(__DIR__) . '/app/bootstrap.php';
 
@@ -73,5 +74,65 @@ $assertSame('database_unavailable', json_decode($health->body, true, 512, JSON_T
 
 $migration = require dirname(__DIR__) . '/database/migrations/20261228000100_create_system_state.php';
 $assertTrue($migration instanceof MigrationInterface, 'Initial migration should implement the migration contract');
+$authMigration = require dirname(__DIR__) . '/database/migrations/20261228000200_create_admin_auth_tables.php';
+$assertTrue($authMigration instanceof MigrationInterface, 'Auth migration should implement the migration contract');
+
+$sessionConfig = new Config([
+    'app' => ['environment' => 'development'],
+    'session' => ['name' => 'HAYAT_TEST_SESS', 'idle_timeout' => 1800, 'absolute_timeout' => 3600],
+]);
+$sessions = new SessionManager($sessionConfig);
+$sessions->start();
+$csrfBeforeLogin = $sessions->csrfToken();
+$assertSame(64, strlen($csrfBeforeLogin), 'CSRF token should contain 256 bits of entropy');
+$sessions->verifyCsrf($csrfBeforeLogin);
+try {
+    $sessions->verifyCsrf('invalid-token');
+    throw new RuntimeException('Invalid CSRF token should be rejected.');
+} catch (HttpException $error) {
+    $assertSame(403, $error->status, 'Invalid CSRF token should return 403');
+}
+$sessionIdBeforeLogin = session_id();
+$sessions->authenticate('00000000-0000-4000-8000-000000000001', 'admin@example.test');
+$assertTrue(session_id() !== $sessionIdBeforeLogin, 'Session ID should rotate after authentication');
+$assertSame('00000000-0000-4000-8000-000000000001', $sessions->adminId(), 'Authenticated admin ID should be stored server-side');
+$csrfAfterLogin = $sessions->csrfToken();
+$assertTrue(!hash_equals($csrfBeforeLogin, $csrfAfterLogin), 'CSRF token should rotate after authentication');
+$cookieParams = session_get_cookie_params();
+$assertSame(true, $cookieParams['httponly'], 'Session cookie should be HttpOnly');
+$assertSame('Lax', $cookieParams['samesite'], 'Session cookie should use SameSite=Lax');
+$sessions->destroy();
+$assertSame(PHP_SESSION_NONE, session_status(), 'Destroyed session should close the server-side session');
+
+$productionSessions = new SessionManager(new Config([
+    'app' => ['environment' => 'production'],
+    'session' => ['name' => 'HAYAT_PROD_SESS', 'idle_timeout' => 1800, 'absolute_timeout' => 3600],
+]));
+try {
+    $productionSessions->start();
+    throw new RuntimeException('Production session should require HTTPS.');
+} catch (HttpException $error) {
+    $assertSame(400, $error->status, 'Production session over HTTP should be rejected');
+    $assertSame('https_required', $error->errorCode, 'HTTPS enforcement should return a stable error code');
+}
+$_SERVER['HTTPS'] = 'on';
+$secureProductionSessions = new SessionManager(new Config([
+    'app' => ['environment' => 'production'],
+    'session' => ['name' => 'HAYAT_SECURE_SESS', 'idle_timeout' => 1800, 'absolute_timeout' => 3600],
+]));
+$secureProductionSessions->start();
+$assertSame(true, session_get_cookie_params()['secure'], 'Production HTTPS session cookie should use Secure');
+$secureProductionSessions->destroy();
+unset($_SERVER['HTTPS']);
+
+$authKernel = new Kernel($sessionConfig);
+$csrfResponse = $authKernel->handle(new Request('GET', '/api/v1/auth/csrf'));
+$assertSame(200, $csrfResponse->status, 'CSRF bootstrap endpoint should create an anonymous session in development');
+$csrfPayload = json_decode($csrfResponse->body, true, 512, JSON_THROW_ON_ERROR);
+$assertSame(64, strlen((string) ($csrfPayload['data']['csrf_token'] ?? '')), 'CSRF endpoint should return a token');
+$unauthenticated = $authKernel->handle(new Request('GET', '/api/v1/auth/me'));
+$assertSame(401, $unauthenticated->status, 'Admin identity endpoint should reject anonymous sessions');
+$csrfRejected = $authKernel->handle(new Request('POST', '/api/v1/auth/logout'));
+$assertSame(403, $csrfRejected->status, 'Logout should reject a request without a CSRF token');
 
 fwrite(STDOUT, sprintf("PASS: %d backend foundation assertions\n", $assertions));

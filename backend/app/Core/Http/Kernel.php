@@ -6,6 +6,7 @@ namespace Hayat\Core\Http;
 
 use Hayat\Core\Config\Config;
 use Hayat\Core\Database\DatabaseConnection;
+use Hayat\Modules\Auth\Http\AuthController;
 
 final class Kernel
 {
@@ -56,6 +57,13 @@ final class Kernel
 
     private function registerRoutes(): void
     {
+        $auth = new AuthController($this->config);
+        $this->router->get('/api/v1/auth/csrf', [$auth, 'csrf']);
+        $this->router->post('/api/v1/auth/login', [$auth, 'login']);
+        $this->router->get('/api/v1/auth/me', [$auth, 'me']);
+        $this->router->post('/api/v1/auth/logout', [$auth, 'logout']);
+        $this->router->post('/api/v1/auth/password', [$auth, 'changePassword']);
+
         $this->router->get('/api/v1/health', function (): Response {
             try {
                 $connection = DatabaseConnection::connect($this->config);

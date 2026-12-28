@@ -59,7 +59,21 @@ menu_categories 1 ───── N menu_products
 
 رمز خام، Token ورود یا Session ID در این جدول ذخیره نمی‌شود. در نسخه اول نقش مدیر محدود به Admin است؛ طراحی Role/Permission چندسطحی برای توسعه آینده باز می‌ماند.
 
-### ۳.۲ `menu_categories` (Draft)
+### ۳.۲ `auth_login_attempts`
+
+برای محدودسازی تلاش ورود، دو Bucket با شناسه SHA-256 نگهداری می‌شود: یکی برای ایمیل نرمال‌شده و دیگری برای ترکیب ایمیل و IP. ایمیل و IP خام در این جدول ذخیره نمی‌شوند.
+
+| ستون | نوع پیشنهادی | قاعده |
+|---|---|---|
+| `id` | `CHAR(64)` | PK؛ Hash Bucket |
+| `attempts` | `INT UNSIGNED` | تعداد تلاش ناموفق در پنجره جاری |
+| `window_started_at` | `DATETIME(6)` | شروع پنجره UTC |
+| `blocked_until` | `DATETIME(6)` | Nullable؛ پایان قفل موقت |
+| `updated_at` | `DATETIME(6)` | UTC |
+
+Index روی `blocked_until` برای پاک‌سازی و گزارش وضعیت. پس از ورود موفق Bucketهای مربوطه حذف می‌شوند.
+
+### ۳.۳ `menu_categories` (Draft)
 
 | ستون | نوع پیشنهادی | قاعده |
 |---|---|---|
@@ -74,7 +88,7 @@ menu_categories 1 ───── N menu_products
 
 Index پیشنهادی: `(is_active, sort_order)`.
 
-### ۳.۳ `menu_products` (Draft)
+### ۳.۴ `menu_products` (Draft)
 
 | ستون | نوع پیشنهادی | قاعده |
 |---|---|---|
@@ -96,7 +110,7 @@ Indexهای پیشنهادی: `(category_id, is_active, sort_order)` و `(is_act
 
 `variants_json` باید در Backend به‌صورت ساختاریافته اعتبارسنجی شود؛ JSON معتبر به‌تنهایی کافی نیست.
 
-### ۳.۴ `menu_settings` (Draft)
+### ۳.۵ `menu_settings` (Draft)
 
 نسخه اول یک رکورد تنظیمات فعال دارد (`id = 1`). ساختار فیلدها از `MenuSettings` فعلی حفظ می‌شود:
 
@@ -121,7 +135,7 @@ Indexهای پیشنهادی: `(category_id, is_active, sort_order)` و `(is_act
 
 برای URLهای Hero video یا Embed خارجی، فقط HTTPS و Host/Providerهای مجاز پذیرفته می‌شوند. رسانه‌های آپلودی باید با `media_id` ارجاع داده شوند، نه با Data URL حجیم.
 
-### ۳.۵ `media_files`
+### ۳.۶ `media_files`
 
 | ستون | نوع پیشنهادی | توضیح |
 |---|---|---|
@@ -141,7 +155,7 @@ Indexهای پیشنهادی: `(category_id, is_active, sort_order)` و `(is_act
 
 Index: `(media_type, created_at)` و Unique روی `relative_path` و `stored_name`. مسیر واقعی هرگز از نام فایل ارسالی کاربر ساخته نمی‌شود.
 
-### ۳.۶ `public_menu`
+### ۳.۷ `public_menu`
 
 یک رکورد فعال برای آخرین نسخه عمومی:
 
@@ -155,7 +169,7 @@ Index: `(media_type, created_at)` و Unique روی `relative_path` و `stored_na
 
 این جدول تنها منبع داده API عمومی است. Endpoint عمومی نباید با Join کردن جداول Draft داده منتشرنشده را برگرداند.
 
-### ۳.۷ `menu_revisions`
+### ۳.۸ `menu_revisions`
 
 | ستون | نوع پیشنهادی | توضیح |
 |---|---|---|
@@ -168,7 +182,7 @@ Index: `(media_type, created_at)` و Unique روی `relative_path` و `stored_na
 
 Revisionها Append-only هستند. هیچ API عادی برای ویرایش یا حذف Revision وجود ندارد. شماره `id` به‌عنوان ترتیب قطعی استفاده می‌شود؛ از `MAX(version)+1` بدون قفل استفاده نمی‌شود.
 
-### ۳.۸ `audit_logs`
+### ۳.۹ `audit_logs`
 
 | ستون | نوع پیشنهادی | توضیح |
 |---|---|---|
@@ -183,7 +197,7 @@ Revisionها Append-only هستند. هیچ API عادی برای ویرایش �
 
 Indexهای پیشنهادی: `(created_at)`, `(actor_id, created_at)`, `(action, created_at)`. این جدول برای Audit است، نه ذخیره متن کامل درخواست‌ها.
 
-### ۳.۹ جداول سیستمی
+### ۳.۱۰ جداول سیستمی
 
 | جدول | کاربرد |
 |---|---|
