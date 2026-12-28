@@ -1,4 +1,4 @@
-import type { AdminUser, Category, MenuSettings, MenuSnapshot, Product, Revision, UploadedMedia } from '../types'
+import type { AdminUser, Category, MenuSettings, MenuSnapshot, Product, ReleaseHistoryItem, Revision, StagedUpdate, SystemStatus, UpdateCheck, UpdateHistoryItem, UploadedMedia } from '../types'
 
 type ApiEnvelope<T> = {
   data: T
@@ -205,5 +205,33 @@ export const api = {
 
   deleteMedia(id: string) {
     return mutate<void>(`/admin/media/${id}`, 'DELETE')
+  },
+
+  systemStatus() {
+    return request<SystemStatus>('/admin/system')
+  },
+
+  updateHistory() {
+    return request<UpdateHistoryItem[]>('/admin/system/updates')
+  },
+
+  releaseHistory() {
+    return request<ReleaseHistoryItem[]>('/admin/system/releases')
+  },
+
+  checkUpdate() {
+    return mutate<UpdateCheck>('/admin/system/update/check', 'POST', {})
+  },
+
+  stageUpdate() {
+    return mutate<StagedUpdate>('/admin/system/update/stage', 'POST', {})
+  },
+
+  installUpdate(updateId: number) {
+    return mutate<void>('/admin/system/update/install', 'POST', { update_id: updateId })
+  },
+
+  rollbackUpdate(releaseId: number) {
+    return mutate<void>('/admin/system/update/rollback', 'POST', { release_id: releaseId })
   },
 }

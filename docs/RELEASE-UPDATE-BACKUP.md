@@ -29,8 +29,8 @@
 ```text
 hayat-gallery-cafe-install-v1.0.0.zip
 hayat-gallery-cafe-update-v1.0.0.zip
-hayat-gallery-cafe-v1.0.0.manifest.json
-hayat-gallery-cafe-v1.0.0.manifest.sig
+hayat-gallery-cafe.manifest.json
+hayat-gallery-cafe.manifest.json.sig
 ```
 
 نسخه Release از Tag معنایی `vMAJOR.MINOR.PATCH` گرفته می‌شود. Tag باید به Commit قابل دسترس از `main` اشاره کند.
@@ -41,36 +41,49 @@ Manifest حداقل شامل موارد زیر است:
 
 ```json
 {
+  "manifest_version": 1,
   "product": "hayat-gallery-cafe",
-  "version": "1.0.0",
+  "version": "1.2.4",
   "commit": "<git-commit-sha>",
   "built_at": "<UTC ISO-8601>",
   "min_php": "8.3.0",
   "min_mariadb": "10.6.0",
-  "package_type": "update",
-  "archive": "hayat-gallery-cafe-update-v1.0.0.zip",
-  "archive_sha256": "<sha256>",
-  "schema_min": 1,
-  "schema_max": 1,
-  "schema_target": 1,
-  "migrations": []
+  "schema_min": 6,
+  "schema_max": 7,
+  "schema_target": 7,
+  "release_notes_url": "https://github.com/<owner>/<repo>/releases/tag/v1.2.4",
+  "update_archive": {
+    "file": "hayat-gallery-cafe-update-v1.2.4.zip",
+    "url": "https://github.com/<owner>/<repo>/releases/download/v1.2.4/hayat-gallery-cafe-update-v1.2.4.zip",
+    "sha256": "<sha256>",
+    "size": 123456
+  },
+  "install_archive": {
+    "file": "hayat-gallery-cafe-install-v1.2.4.zip",
+    "url": "https://github.com/<owner>/<repo>/releases/download/v1.2.4/hayat-gallery-cafe-install-v1.2.4.zip",
+    "sha256": "<sha256>",
+    "size": 234567
+  }
 }
 ```
 
-Manifest نهایی باید شامل اندازه بسته، مسیرها و checksum هر Migration نیز باشد. قالب و ترتیب Canonical برای امضا ثابت می‌شود.
+Manifest شامل نام فایل، URL، اندازه بایت و SHA-256 هر دو بسته Install و Update است. SHA-256 کل آرشیو تمام فایل‌ها و Migrationهای داخل آن را پوشش می‌دهد؛ MigrationRunner نیز checksum مستقل هر فایل Migration را هنگام اجرا در `schema_migrations` ثبت و در اجرای بعدی تطبیق می‌دهد.
 
 - امضای Manifest با **RSA-SHA256** و کلید خصوصی مورد اعتماد ساخته می‌شود.
-- فایل Signature جدا از Manifest منتشر می‌شود.
+- فایل Signature جدا از Manifest و با نام `hayat-gallery-cafe.manifest.json.sig` منتشر می‌شود.
 - کلید عمومی متناظر داخل برنامه نصب‌شده قرار می‌گیرد.
 - کلید خصوصی فقط در محیط امن Release/Secret Store نگهداری می‌شود و هرگز وارد Repository، هاست یا ZIP نمی‌شود.
+- در GitHub Actions کلید خصوصی با نام Secret برابر `RELEASE_SIGNING_PRIVATE_KEY` تعریف می‌شود؛ Workflow فقط در مرحله امضای Manifest به آن دسترسی دارد.
 - Updater ابتدا امضای Manifest و سپس SHA-256 و اندازه ZIP را بررسی می‌کند.
 - نبود Signature، امضای نامعتبر، محصول/نسخه ناسازگار یا Hash اشتباه باعث رد کامل بسته می‌شود.
 
 کلید عمومی و سیاست چرخش کلید باید نسخه‌بندی شوند تا تعویض کلید بدون شکستن نصب‌های قبلی ممکن باشد.
 
+برای دریافت Release، PHP باید cURL یا `allow_url_fopen=On` داشته باشد. تمام درخواست‌ها HTTPS هستند، اعتبارسنجی TLS فعال است و Host مقصد و هر Redirect با Allowlist کنترل می‌شود.
+
 ## ۳. ساخت بسته در CI
 
-Workflow نسخه نهایی باید این مراحل را اجرا کند:
+Workflow فعلی `.github/workflows/release.yml` این مراحل را اجرا می‌کند:
 
 1. Checkout کامل Repository و تأیید Tag روی `main`.
 2. نصب وابستگی‌های Node با `npm ci` و Build فرانت‌اند.
@@ -80,20 +93,25 @@ Workflow نسخه نهایی باید این مراحل را اجرا کند:
 6. کپی فایل‌ها به Staging با Allowlist صریح؛ نه Zip کردن کل Repository.
 7. ساخت Install Package و Update Package.
 8. محاسبه SHA-256، ساخت Manifest و امضای دیجیتال آن.
-9. اعتبارسنجی مجدد Artifactها و انتشار دارایی‌ها در GitHub Release.
+9. اعتبارسنجی امضا با کلید عمومی و انتشار دارایی‌ها در GitHub Release.
+
+کلید خصوصی در GitHub Actions Secret با نام `RELEASE_SIGNING_PRIVATE_KEY` نگهداری می‌شود. کلید توسعه محلی در `.local-secrets/release-private.pem` قرار دارد و توسط `.gitignore` حذف شده است؛ کلید عمومی `backend/config/release-public.pem` در بسته نصب و Update قرار می‌گیرد.
+
+Fingerprint کلید عمومی (SHA-256 روی DER): `af80814af18848f46f6d0529c1642b34589246bf02fa5c32d88b4e109ffc56ff`. پیش از تنظیم Secret یا چرخش کلید، Fingerprint باید با کلید عمومی Commit‌شده تطبیق داده شود.
 
 فایل‌های `docs/` با `export-ignore` از Git Archive حذف می‌شوند؛ با این حال بسته‌ساز باید Allowlist مستقل داشته باشد تا امنیت بسته فقط به `.gitattributes` وابسته نباشد.
 
 ## ۴. Allowlist و حفاظت از داده‌های هاست
 
-فهرست دقیق مسیرهای قابل جایگزینی با اولین ساختار واقعی تثبیت می‌شود. Allowlist اولیه برای Update:
+فهرست مسیرهای مجاز در `UpdateArchiveValidator` کنترل می‌شود. Allowlist بسته Update فعلی:
 
 - `index.html` و `assets/` خروجی React.
 - `api/` و `app/` کد PHP.
 - فایل‌های ثابت برنامه مانند `brand/` فقط در صورت تعلق به Release.
-- فایل‌های عمومی موردنیاز مانند `.htaccess` با سیاست Merge/نسخه‌بندی کنترل‌شده.
-- `database/migrations/` فقط فایل Migration نسخه جدید.
-- Manifest و metadata لازم برای برنامه.
+- `config/application.example.php` و `config/release-public.pem`؛ فایل محلی `config/local.php` هرگز جایگزین نمی‌شود.
+- `database/migrations/` فایل‌های Migration نسخه‌بندی‌شده.
+
+فایل `.htaccess` ریشه، قواعد `uploads/` و `storage/` فقط در Install Package قرار می‌گیرند و Update Package آن‌ها را جایگزین نمی‌کند.
 
 موارد محافظت‌شده و خارج از Update:
 
@@ -166,6 +184,8 @@ Health checks and smoke tests
 12. در شکست، فایل‌های برنامه و دیتابیس از Backup پیش از Update بازگردانده می‌شوند. گزارش شکست ثبت می‌شود.
 
 عملیات طولانی باید وضعیت مرحله‌ای داشته باشد و با درخواست‌های کوتاه Poll شود؛ اتصال مرورگر نباید تنها عامل زنده ماندن فرآیند باشد. در هاست اشتراکی، زمان اجرای PHP و محدودیت‌های cPanel در طراحی Worker لحاظ می‌شود.
+
+در Sprint 8، پنل بررسی امضای Manifest، سازگاری نسخه و دریافت/اعتبارسنجی بسته را انجام می‌دهد. اجرای نصب و Rollback تا زمان اتصال Backup کامل فایل و دیتابیس در Sprint 9 عمداً غیرفعال است؛ این محدودیت برای جلوگیری از Update بدون نقطه بازیابی اعمال شده است.
 
 ## ۶. Migration و Rollback نرم‌افزار
 

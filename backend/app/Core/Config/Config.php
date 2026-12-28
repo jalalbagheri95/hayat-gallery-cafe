@@ -45,6 +45,15 @@ final class Config
                 'upload_root' => rtrim(dirname($configDirectory), DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . 'uploads',
                 'public_base_url' => '/uploads',
             ],
+            'updater' => [
+                'manifest_url' => 'https://github.com/jalalbagheri95/hayat-gallery-cafe/releases/latest/download/hayat-gallery-cafe.manifest.json',
+                'public_key_path' => rtrim($configDirectory, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . 'release-public.pem',
+                'release_root' => rtrim(dirname($configDirectory), DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . 'storage' . DIRECTORY_SEPARATOR . 'releases',
+                'max_archive_bytes' => 104857600,
+                'max_archive_uncompressed_bytes' => 536870912,
+                'max_archive_entries' => 5000,
+                'allowed_hosts' => ['github.com', 'objects.githubusercontent.com', 'release-assets.githubusercontent.com'],
+            ],
         ];
 
         $localFile = rtrim($configDirectory, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . 'local.php';

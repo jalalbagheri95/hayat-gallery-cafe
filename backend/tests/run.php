@@ -15,6 +15,9 @@ use Hayat\Core\Security\SecurityHeaders;
 use Hayat\Core\Support\Uuid;
 use Hayat\Modules\Media\Application\MediaFileInspector;
 use Hayat\Modules\Menu\Application\MenuInputValidator;
+use Hayat\Modules\Updater\Application\ReleaseManifestVerifier;
+use Hayat\Modules\Updater\Application\UpdateArchiveValidator;
+use Hayat\Modules\Updater\Infrastructure\ReleaseHttpClient;
 
 $config = require dirname(__DIR__) . '/app/bootstrap.php';
 
@@ -92,6 +95,68 @@ $publishingMigration = require dirname(__DIR__) . '/database/migrations/20261228
 $assertTrue($publishingMigration instanceof MigrationInterface, 'Publishing migration should implement the migration contract');
 $securityMigration = require dirname(__DIR__) . '/database/migrations/20261228000600_harden_login_attempt_retention.php';
 $assertTrue($securityMigration instanceof MigrationInterface, 'Security hardening migration should implement the migration contract');
+$releaseMigration = require dirname(__DIR__) . '/database/migrations/20261228000700_create_release_update_history.php';
+$assertTrue($releaseMigration instanceof MigrationInterface, 'Release history migration should implement the migration contract');
+
+$releaseKey = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_RSA, 'private_key_bits' => 2048]);
+$assertTrue($releaseKey !== false, 'A test signing key should be generated.');
+$releaseKeyDetails = openssl_pkey_get_details($releaseKey);
+$releasePublicKeyPath = tempnam(sys_get_temp_dir(), 'hayat-release-key-');
+$assertTrue(is_string($releasePublicKeyPath) && is_array($releaseKeyDetails), 'A temporary release public key should be prepared.');
+file_put_contents($releasePublicKeyPath, (string) $releaseKeyDetails['key']);
+$releaseConfig = new Config(['updater' => [
+    'public_key_path' => $releasePublicKeyPath,
+    'allowed_hosts' => ['github.com', 'objects.githubusercontent.com', 'release-assets.githubusercontent.com'],
+    'max_archive_bytes' => 104857600,
+]]);
+$releaseManifest = [
+    'manifest_version' => 1,
+    'product' => 'hayat-gallery-cafe',
+    'version' => '1.2.4',
+    'commit' => str_repeat('a', 40),
+    'built_at' => '2026-12-28T00:00:00Z',
+    'min_php' => '8.3.0',
+    'min_mariadb' => '10.6.0',
+    'schema_min' => 6,
+    'schema_max' => 7,
+    'schema_target' => 7,
+    'update_archive' => ['file' => 'hayat-update-v1.2.4.zip', 'url' => 'https://github.com/example/repo/releases/download/v1.2.4/hayat-update-v1.2.4.zip', 'sha256' => str_repeat('b', 64), 'size' => 1024],
+    'install_archive' => ['file' => 'hayat-install-v1.2.4.zip', 'url' => 'https://github.com/example/repo/releases/download/v1.2.4/hayat-install-v1.2.4.zip', 'sha256' => str_repeat('c', 64), 'size' => 2048],
+];
+$releaseManifestRaw = json_encode($releaseManifest, JSON_THROW_ON_ERROR);
+$releaseSignature = '';
+$assertTrue(openssl_sign($releaseManifestRaw, $releaseSignature, $releaseKey, OPENSSL_ALGO_SHA256), 'The test release manifest should be signed.');
+$releaseHttp = new ReleaseHttpClient($releaseConfig);
+$releaseVerifier = new ReleaseManifestVerifier($releaseConfig, $releaseHttp);
+$verifiedManifest = $releaseVerifier->verify($releaseManifestRaw, $releaseSignature);
+$assertSame('1.2.4', $verifiedManifest['version'], 'The verifier should accept a manifest signed by the trusted key.');
+$invalidSignatureRejected = false;
+try {
+    $releaseVerifier->verify($releaseManifestRaw, str_repeat('x', strlen($releaseSignature)));
+} catch (HttpException $error) {
+    $invalidSignatureRejected = $error->errorCode === 'release_signature_invalid';
+}
+$assertTrue($invalidSignatureRejected, 'The verifier should reject an invalid manifest signature.');
+$untrustedUrlRejected = false;
+try {
+    $releaseHttp->assertAllowedUrl('https://attacker.example/payload.zip');
+} catch (HttpException $error) {
+    $untrustedUrlRejected = $error->errorCode === 'release_url_not_allowed';
+}
+$assertTrue($untrustedUrlRejected, 'The release transport should reject untrusted hosts.');
+$invalidReleaseManifest = $releaseManifest;
+$invalidReleaseManifest['min_php'] = 'latest';
+$invalidReleaseManifestRaw = json_encode($invalidReleaseManifest, JSON_THROW_ON_ERROR);
+$invalidReleaseSignature = '';
+$assertTrue(openssl_sign($invalidReleaseManifestRaw, $invalidReleaseSignature, $releaseKey, OPENSSL_ALGO_SHA256), 'An invalid test manifest should still be signable.');
+$invalidReleaseManifestRejected = false;
+try {
+    $releaseVerifier->verify($invalidReleaseManifestRaw, $invalidReleaseSignature);
+} catch (HttpException $error) {
+    $invalidReleaseManifestRejected = $error->errorCode === 'release_manifest_invalid';
+}
+$assertTrue($invalidReleaseManifestRejected, 'A signed manifest with invalid runtime constraints must be rejected.');
+unlink($releasePublicKeyPath);
 
 $sessionConfig = new Config([
     'app' => ['environment' => 'development'],
@@ -166,6 +231,16 @@ $publishUnauthorized = $authKernel->handle(new Request('POST', '/api/v1/admin/pu
 $assertSame(401, $publishUnauthorized->status, 'Publishing should reject anonymous users');
 $draftImportUnauthorized = $authKernel->handle(new Request('POST', '/api/v1/admin/draft/import'));
 $assertSame(401, $draftImportUnauthorized->status, 'Draft import should reject anonymous users');
+$systemUnauthorized = $authKernel->handle(new Request('GET', '/api/v1/admin/system'));
+$assertSame(401, $systemUnauthorized->status, 'System status should reject anonymous users');
+$updateCheckUnauthorized = $authKernel->handle(new Request('POST', '/api/v1/admin/system/update/check'));
+$assertSame(401, $updateCheckUnauthorized->status, 'Update checks should reject anonymous users');
+$updateStageUnauthorized = $authKernel->handle(new Request('POST', '/api/v1/admin/system/update/stage'));
+$assertSame(401, $updateStageUnauthorized->status, 'Update staging should reject anonymous users');
+$updateInstallUnauthorized = $authKernel->handle(new Request('POST', '/api/v1/admin/system/update/install'));
+$assertSame(401, $updateInstallUnauthorized->status, 'Update installation should reject anonymous users');
+$updateRollbackUnauthorized = $authKernel->handle(new Request('POST', '/api/v1/admin/system/update/rollback'));
+$assertSame(401, $updateRollbackUnauthorized->status, 'Update rollback should reject anonymous users');
 $revisionListUnauthorized = $authKernel->handle(new Request('GET', '/api/v1/admin/revisions'));
 $assertSame(401, $revisionListUnauthorized->status, 'Revision history should reject anonymous users');
 $revisionDetailUnauthorized = $authKernel->handle(new Request('GET', '/api/v1/admin/revisions/1'));
@@ -321,5 +396,88 @@ try {
 $_SERVER = $oldServer;
 $_POST = $oldPost;
 $_FILES = $oldFiles;
+
+$updaterConfig = new Config(['updater' => [
+    'allowed_hosts' => ['github.com', 'objects.githubusercontent.com', 'release-assets.githubusercontent.com'],
+    'max_archive_bytes' => 1_000_000,
+    'max_archive_uncompressed_bytes' => 16_384,
+    'max_archive_entries' => 30,
+]]);
+$releaseHttp->assertAllowedUrl('https://github.com/example/repo/releases/download/v1.2.4/update.zip');
+$assertTrue(true, 'HTTPS release URL on an allowlisted host should be accepted');
+foreach ([
+    'http://github.com/example/repo/update.zip' => 'Non-HTTPS release URLs must be rejected',
+    'https://attacker.example/update.zip' => 'Untrusted release hosts must be rejected',
+    'https://user@github.com/example/repo/update.zip' => 'Release URLs containing credentials must be rejected',
+    'https://github.com/example/repo/%2e%2e/private.zip' => 'Encoded path traversal in release URLs must be rejected',
+] as $url => $message) {
+    try {
+        $releaseHttp->assertAllowedUrl($url);
+        $assertTrue(false, $message);
+    } catch (HttpException $error) {
+        $assertSame('release_url_not_allowed', $error->errorCode, $message);
+    }
+}
+
+$updaterTemp = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'hayat-updater-test-' . bin2hex(random_bytes(6));
+if (!mkdir($updaterTemp, 0700, true)) {
+    throw new RuntimeException('Could not create the updater test directory.');
+}
+$archiveValidator = new UpdateArchiveValidator($updaterConfig);
+$requiredArchiveFiles = [
+    'index.html' => '<!doctype html><title>Hayat</title>',
+    'api/index.php' => '<?php declare(strict_types=1);',
+    'app/bootstrap.php' => '<?php return null;',
+    'app/.htaccess' => 'Require all denied',
+    'config/release-public.pem' => "-----BEGIN PUBLIC KEY-----\nTEST\n-----END PUBLIC KEY-----\n",
+    'database/migrations/20261228000800_test.php' => '<?php return true;',
+    'assets/app.js' => 'console.log("hayat");',
+    'fonts/README.md' => 'Self-hosted fonts and their licenses.',
+    'fonts/licenses/OFL.txt' => 'Open Font License test fixture.',
+];
+$createTestArchive = static function (array $entries, ?string $symlinkName = null) use ($updaterTemp): string {
+    $path = $updaterTemp . DIRECTORY_SEPARATOR . 'archive-' . bin2hex(random_bytes(5)) . '.zip';
+    $zip = new ZipArchive();
+    if ($zip->open($path, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
+        throw new RuntimeException('Could not create a ZIP test archive.');
+    }
+    foreach ($entries as $name => $contents) {
+        $zip->addFromString((string) $name, (string) $contents);
+    }
+    if ($symlinkName !== null) {
+        $zip->setExternalAttributesName($symlinkName, ZipArchive::OPSYS_UNIX, 0120777 << 16);
+    }
+    $zip->close();
+    return $path;
+};
+
+$validArchivePath = $createTestArchive($requiredArchiveFiles);
+$archiveStats = $archiveValidator->validate($validArchivePath);
+$assertSame(count($requiredArchiveFiles), $archiveStats['entries'], 'A complete update archive should pass validation');
+$assertTrue($archiveStats['uncompressed_bytes'] > 0, 'Archive validation should report the expanded byte size');
+
+$unsafeArchives = [
+    [$createTestArchive([...$requiredArchiveFiles, '../outside.php' => '<?php echo 1;']), 'ZIP path traversal must be rejected', 'update_archive_path_invalid'],
+    [$createTestArchive([...$requiredArchiveFiles, '.env' => 'SECRET=value']), 'Files outside the update allowlist must be rejected', 'update_archive_path_invalid'],
+    [$createTestArchive([...$requiredArchiveFiles, 'assets/APP.js' => 'duplicate case variant']), 'Case-insensitive duplicate archive paths must be rejected', 'update_archive_path_invalid'],
+    [$createTestArchive([...$requiredArchiveFiles, 'app/.git/config' => 'unsafe metadata']), 'Hidden repository metadata must be rejected', 'update_archive_path_invalid'],
+    [$createTestArchive([...$requiredArchiveFiles, 'assets/escape' => '../outside',], 'assets/escape'), 'Symbolic links in update archives must be rejected', 'update_archive_link_invalid'],
+    [$createTestArchive([...$requiredArchiveFiles, 'assets/large.js' => str_repeat('x', 20_000)]), 'Oversized expanded archives must be rejected', 'update_archive_uncompressed_too_large'],
+];
+foreach ($unsafeArchives as [$archivePath, $message, $expectedCode]) {
+    try {
+        $archiveValidator->validate($archivePath);
+        $assertTrue(false, $message);
+    } catch (HttpException $error) {
+        $assertSame($expectedCode, $error->errorCode, $message);
+    }
+}
+
+foreach (glob($updaterTemp . DIRECTORY_SEPARATOR . '*') ?: [] as $temporaryPath) {
+    if (is_file($temporaryPath)) {
+        unlink($temporaryPath);
+    }
+}
+rmdir($updaterTemp);
 
 fwrite(STDOUT, sprintf("PASS: %d backend assertions\n", $assertions));

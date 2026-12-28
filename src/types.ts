@@ -242,3 +242,69 @@ export type UploadedMedia = {
   height: number | null
   created_at: string
 }
+
+export type SystemStatus = {
+  application: string
+  version: string
+  schema_version: number
+  draft_version: number
+  php_version: string
+  database_version: string
+  release_channel: string
+  update_installation_ready: boolean
+  update_installation_note: string
+}
+
+export type UpdateCheck = {
+  update_id: number
+  current_version: string
+  target_version: string
+  current_schema: number
+  target_schema: number
+  php_version: string
+  min_php: string
+  database_version: string
+  min_mariadb: string
+  update_available: boolean
+  compatible: boolean
+  reasons: string[]
+  commit: string
+  release_notes_url: string | null
+  update_archive: { file: string; size: number; sha256: string }
+}
+
+export type StagedUpdate = {
+  update_id: number
+  version: string
+  status: string
+  archive_path: string
+  archive_sha256: string
+  archive_size: number
+  installation_ready: boolean
+  installation_note: string
+}
+
+export type UpdateHistoryItem = {
+  id: number
+  from_version: string
+  target_version: string
+  commit_sha: string | null
+  status: string
+  stage: string | null
+  archive_sha256: string | null
+  started_by: string | null
+  error_code: string | null
+  created_at: string
+  updated_at: string
+  completed_at: string | null
+}
+
+export type ReleaseHistoryItem = {
+  id: number
+  version: string
+  commit_sha: string | null
+  schema_version: number
+  source: string
+  installed_at: string
+  installed_by_name: string | null
+}

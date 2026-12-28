@@ -1,0 +1,40 @@
+Options -Indexes
+DirectoryIndex index.html
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Private application code and operational data must never be served directly.
+    RewriteRule ^(?:app|config|database|storage|bin)(?:/|$) - [F,L,NC]
+
+    # Keep common certificate-validation challenge paths reachable on cPanel hosts.
+    RewriteRule ^\.well-known/(?:acme-challenge|pki-validation)/ - [L,NC]
+    RewriteRule (^|/)\. - [F,L]
+
+    # Let the API directory's own front-controller rule handle /api/v1/*.
+    RewriteRule ^api(?:/|$) - [L]
+
+    # Never expose source, configuration, backup or archive files.
+    RewriteRule \.(?:sql|log|ini|dist|bak|old|hpb|zip|pem)$ - [F,L,NC]
+    RewriteRule ^README-INSTALL\.txt$ - [F,L,NC]
+
+    RewriteCond %{REQUEST_FILENAME} -f [OR]
+    RewriteCond %{REQUEST_FILENAME} -d
+    RewriteRule ^ - [L]
+
+    RewriteRule ^ index.html [L]
+</IfModule>
+
+<FilesMatch "(?i)^(?:\.env|composer\.(?:json|lock)|package(?:-lock)?\.json)$">
+    Require all denied
+</FilesMatch>
+
+<IfModule mod_headers.c>
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set X-Frame-Options "DENY"
+    Header always set Referrer-Policy "no-referrer"
+    Header always set Permissions-Policy "camera=(), microphone=(), geolocation=()"
+    Header always set Cross-Origin-Resource-Policy "same-origin"
+    Header always set Cross-Origin-Opener-Policy "same-origin"
+    Header always set Strict-Transport-Security "max-age=31536000"
+</IfModule>

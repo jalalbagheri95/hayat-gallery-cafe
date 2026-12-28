@@ -14,8 +14,20 @@ concurrency:
 
 jobs:
   build-and-release:
-    name: Build production bundle and publish GitHub Release
+    name: Build, validate and publish signed release
     runs-on: ubuntu-latest
+    services:
+      mariadb:
+        image: mariadb:10.11
+        env:
+          MARIADB_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
 
     steps:
       - name: Check out source
@@ -38,17 +50,63 @@ jobs:
           node-version: 22
           cache: npm
 
-      - name: Install dependencies
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: fileinfo, mbstring, pdo_mysql, zip
+          coverage: none
+
+      - name: Install frontend dependencies
         run: npm ci
 
-      - name: Build production site
+      - name: Validate PHP source
+        shell: bash
+        run: find backend -type f -name '*.php' -print0 | xargs -0 -n1 php -l
+
+      - name: Run backend tests
+        run: npm run test:backend
+
+      - name: Prepare disposable MariaDB test database
+        env:
+          MYSQL_PWD: root
+        run: mysql -h127.0.0.1 -uroot -e "CREATE DATABASE hayat_api_test CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
+
+      - name: Run MariaDB migrations and API integration tests
+        env:
+          DB_HOST: 127.0.0.1
+          DB_PORT: 3306
+          DB_DATABASE: hayat_api_test
+          DB_USERNAME: root
+          DB_PASSWORD: root
+          APP_ENV: development
+        run: |
+          php backend/bin/migrate.php
+          php backend/tests/run-api-integration.php
+
+      - name: Build frontend
         run: npm run build
 
-      - name: Package public_html bundle
+      - name: Package install and update archives
+        run: npm run package:release
+
+      - name: Validate update archive
+        shell: bash
+        run: php backend/bin/validate-update-archive.php "release-output/hayat-gallery-cafe-update-${GITHUB_REF_NAME}.zip"
+
+      - name: Sign release manifest
+        env:
+          RELEASE_SIGNING_PRIVATE_KEY: ${{ secrets.RELEASE_SIGNING_PRIVATE_KEY }}
+        run: npm run release:sign
+
+      - name: Verify manifest signature and release artifacts
         shell: bash
         run: |
-          cd dist
-          zip -r ../hayat-gallery-cafe.zip .
+          openssl dgst -sha256 -verify backend/config/release-public.pem \
+            -signature release-output/hayat-gallery-cafe.manifest.json.sig \
+            release-output/hayat-gallery-cafe.manifest.json
+          test -s "release-output/hayat-gallery-cafe-install-${GITHUB_REF_NAME}.zip"
+          test -s "release-output/hayat-gallery-cafe-update-${GITHUB_REF_NAME}.zip"
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
@@ -57,4 +115,7 @@ jobs:
           name: Hayat Gallery Café ${{ github.ref_name }}
           generate_release_notes: true
           make_latest: true
-          files: hayat-gallery-cafe.zip
+          files: |
+            release-output/*.zip
+            release-output/hayat-gallery-cafe.manifest.json
+            release-output/hayat-gallery-cafe.manifest.json.sig

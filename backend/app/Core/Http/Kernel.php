@@ -11,6 +11,7 @@ use Hayat\Modules\Auth\Http\AuthController;
 use Hayat\Modules\Menu\Http\MenuController;
 use Hayat\Modules\Media\Http\MediaController;
 use Hayat\Modules\Publishing\Http\PublishingController;
+use Hayat\Modules\Updater\Http\SystemController;
 
 final class Kernel
 {
@@ -91,10 +92,22 @@ final class Kernel
         $this->router->get('/api/v1/admin/revisions/{id}', [$publishing, 'revision']);
         $this->router->post('/api/v1/admin/revisions/{id}/restore', [$publishing, 'restore']);
 
+        $system = new SystemController($this->config);
+        $this->router->get('/api/v1/admin/system', [$system, 'status']);
+        $this->router->get('/api/v1/admin/system/updates', [$system, 'updates']);
+        $this->router->get('/api/v1/admin/system/releases', [$system, 'releases']);
+        $this->router->post('/api/v1/admin/system/update/check', [$system, 'check']);
+        $this->router->post('/api/v1/admin/system/update/stage', [$system, 'stage']);
+        $this->router->post('/api/v1/admin/system/update/install', [$system, 'install']);
+        $this->router->post('/api/v1/admin/system/update/rollback', [$system, 'rollback']);
+
         $this->router->get('/api/v1/health', function (): Response {
             try {
                 $connection = DatabaseConnection::connect($this->config);
-                $connection->query('SELECT 1')->fetchColumn();
+                $state = $connection->query('SELECT app_version, schema_version FROM system_state WHERE id = 1')->fetch();
+                if (!is_array($state)) {
+                    throw new \RuntimeException('System state is not initialized.');
+                }
             } catch (\Throwable) {
                 throw new HttpException(503, 'database_unavailable', 'The application database is not available.');
             }
@@ -103,7 +116,8 @@ final class Kernel
                 'data' => [
                     'status' => 'ok',
                     'application' => (string) $this->config->get('app.name', 'Hayat Gallery Cafe'),
-                    'version' => (string) $this->config->get('app.version', '0.0.0'),
+                    'version' => (string) $state['app_version'],
+                    'schema_version' => (int) $state['schema_version'],
                     'php' => PHP_VERSION,
                 ],
                 'meta' => ['request_id' => $this->requestId()],

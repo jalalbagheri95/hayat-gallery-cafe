@@ -34,4 +34,13 @@ return [
         'upload_root' => __DIR__ . '/../uploads',
         'public_base_url' => '/uploads',
     ],
+    'updater' => [
+        'manifest_url' => 'https://github.com/jalalbagheri95/hayat-gallery-cafe/releases/latest/download/hayat-gallery-cafe.manifest.json',
+        'public_key_path' => __DIR__ . '/release-public.pem',
+        'release_root' => __DIR__ . '/../storage/releases',
+        'max_archive_bytes' => 104857600,
+        'max_archive_uncompressed_bytes' => 536870912,
+        'max_archive_entries' => 5000,
+        'allowed_hosts' => ['github.com', 'objects.githubusercontent.com', 'release-assets.githubusercontent.com'],
+    ],
 ];

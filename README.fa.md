@@ -86,9 +86,15 @@ git tag v1.2.4
 git push origin v1.2.4
 ```
 
-تگ باید به کامیتی اشاره کند که در شاخه `main` قرار دارد؛ Workflow این موضوع را بررسی می‌کند. پس از Build موفق، فایل `hayat-gallery-cafe.zip` از محتویات پوشه `dist` ساخته و به‌عنوان دارایی GitHub Release همان تگ منتشر می‌شود. فایل ZIP را می‌توان مستقیماً در ریشه `public_html` استخراج کرد.
+تگ باید به کامیتی اشاره کند که در شاخه `main` قرار دارد؛ Workflow این موضوع را بررسی می‌کند. پس از Build و تست موفق، دو بسته `install` و `update`، فایل Manifest و امضای دیجیتال آن به GitHub Release اضافه می‌شوند. بسته نصب ساختار کامل قابل استقرار در `public_html` را دارد؛ بسته Update فقط فایل‌های مجاز برنامه و Migrationها را جایگزین می‌کند و `uploads/`، `storage/` و `config/local.php` را دست‌نخورده نگه می‌دارد.
 
-برای Build فرانت‌اند هیچ Secret یا متغیر Supabase لازم نیست. بسته فعلی Workflow فقط خروجی React را شامل می‌شود؛ بسته کامل Frontend و Backend و نصب/آپدیت از پنل در Sprint مربوط به Release تکمیل می‌شود.
+برای امضای Release باید GitHub Actions Secret با نام `RELEASE_SIGNING_PRIVATE_KEY` تنظیم شود. کلید خصوصی محلی در `.local-secrets/release-private.pem` قرار دارد و نباید Commit یا داخل ZIP شود. با GitHub CLI می‌توان Secret را تنظیم کرد:
+
+```bash
+gh secret set RELEASE_SIGNING_PRIVATE_KEY < .local-secrets/release-private.pem
+```
+
+کلید عمومی `backend/config/release-public.pem` در برنامه نصب‌شده قرار می‌گیرد و امضای Manifest را اعتبارسنجی می‌کند. بسته‌های Update از پنل قابل بررسی و دریافت هستند؛ نصب و Rollback پس از اتصال Backup کامل فایل و دیتابیس در Sprint 9 فعال می‌شود.
 
 مسیرها:
 - `/#/home` صفحه اصلی

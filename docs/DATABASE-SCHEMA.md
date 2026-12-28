@@ -207,10 +207,11 @@ Indexهای پیشنهادی: `(created_at)`, `(actor_id, created_at)`, `(action
 |---|---|
 | `schema_migrations` | نام Migration، checksum، زمان و نتیجه اجرا |
 | `system_state` | نسخه نصب‌شده، Schema version، `draft_version`، قفل Update و وضعیت عملیات |
-| `system_releases` | تاریخچه نسخه‌های نصب‌شده و نتیجه Update/Rollback |
+| `system_updates` | تاریخچه بررسی Manifest، سازگاری، دریافت بسته، SHA-256 و خطاهای Update |
+| `system_releases` | تاریخچه نسخه‌های نصب‌شده و نتیجه Update/Rollback؛ نسخه اولیه در Migration 007 ثبت می‌شود |
 | `backup_records` | شناسه، نوع، حجم، checksum، زمان و وضعیت بک‌آپ؛ بدون ذخیره رمز |
 
-`schema_migrations` در Sprint 1 ایجاد می‌شود. ساختار نهایی `system_releases` و `backup_records` در Sprint 8/9 متناسب با پیاده‌سازی Updater و Backup تثبیت می‌شود.
+`schema_migrations` در Sprint 1 ایجاد و `system_updates` و `system_releases` در Migration 007 ساخته می‌شوند. `backup_records` در Sprint 9 اضافه می‌شود. نسخه Schema فعلی پس از Migration 007 برابر 7 است.
 
 ## ۴. Draft و Published: تضمین جداسازی
 

@@ -84,9 +84,15 @@ git tag v1.2.4
 git push origin v1.2.4
 ```
 
-The tag must point to a commit reachable from `main`; the workflow checks this before building. After a successful production build, it packages the contents of `dist` as `hayat-gallery-cafe.zip` and attaches the ZIP to the GitHub Release for that tag. Extract the archive directly into the root of `public_html`.
+The tag must point to a commit reachable from `main`; the workflow checks this before building. After the frontend build, PHP lint, backend tests and MariaDB integration suite pass, it creates an install package, an update package, a signed manifest and a detached signature. The install package contains the complete deployable layout for `public_html`. The update package is restricted to application files and migrations; it does not replace `uploads/`, `storage/` or `config/local.php`.
 
-The frontend build does not require Supabase or any browser-visible secret. The current workflow still packages the React bundle only; the complete Frontend/Backend installation and panel-based updater are scheduled for the Release sprint.
+Configure the GitHub Actions secret `RELEASE_SIGNING_PRIVATE_KEY` before publishing releases. The local private key is stored at `.local-secrets/release-private.pem` and must never be committed or included in an archive. With GitHub CLI:
+
+```bash
+gh secret set RELEASE_SIGNING_PRIVATE_KEY < .local-secrets/release-private.pem
+```
+
+The trusted public key is `backend/config/release-public.pem` and is bundled with the application. The admin panel can verify and stage a signed update; applying it and rolling back are intentionally disabled until full file/database backup and restore are connected in Sprint 9.
 
 Routes:
 - `/#/home`

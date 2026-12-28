@@ -19,14 +19,18 @@ if (!str_contains($databaseName, 'test') || $config->get('app.environment') === 
 
 $connection = DatabaseConnection::connect($config);
 $schemaVersion = (int) $connection->query('SELECT schema_version FROM system_state WHERE id = 1')->fetchColumn();
-if ($schemaVersion < 6) {
+if ($schemaVersion < 7) {
     throw new RuntimeException('Apply all migrations before running API integration tests.');
 }
-foreach (['admin_users', 'menu_categories', 'menu_products', 'menu_revisions', 'public_menu', 'media_files'] as $table) {
+foreach (['admin_users', 'menu_categories', 'menu_products', 'menu_revisions', 'public_menu', 'media_files', 'system_updates'] as $table) {
     $count = (int) $connection->query('SELECT COUNT(*) FROM ' . $table)->fetchColumn();
     if ($count !== 0) {
         throw new RuntimeException(sprintf('API integration tests require an empty test database; table %s is not empty.', $table));
     }
+}
+$initialReleaseCount = (int) $connection->query('SELECT COUNT(*) FROM system_releases')->fetchColumn();
+if ($initialReleaseCount !== 1) {
+    throw new RuntimeException('API integration tests require a fresh database with exactly one initial system release record.');
 }
 
 $assertions = 0;
@@ -78,6 +82,19 @@ try {
     $expectStatus(200, $status, 'Administrator login should succeed');
     $assert(($login['data']['admin']['id'] ?? null) === $adminId, 'Login should return the authenticated administrator.');
     $csrf = (string) ($login['data']['csrf_token'] ?? '');
+
+    [$status, $system] = $call('GET', '/api/v1/admin/system');
+    $expectStatus(200, $status, 'System status should be available to administrators');
+    $assert((int) ($system['data']['schema_version'] ?? 0) === 7, 'System status should report the current database schema version.');
+    [$status, $installedReleases] = $call('GET', '/api/v1/admin/system/releases');
+    $expectStatus(200, $status, 'Installed release history should be available');
+    $assert(count($installedReleases['data'] ?? []) === 1, 'A fresh installation should record its initial release.');
+    $assert((int) ($installedReleases['data'][0]['schema_version'] ?? 0) === 7, 'The initial installed release should record the final schema version.');
+    [$status, $installBlocked] = $call('POST', '/api/v1/admin/system/update/install', ['update_id' => 1], ['x-csrf-token' => $csrf]);
+    $expectStatus(503, $status, 'Update installation must remain blocked without a full backup provider');
+    $assert(($installBlocked['error']['code'] ?? null) === 'update_backup_provider_unavailable', 'Blocked update should explain the missing full backup provider.');
+    [$status, $rollbackBlocked] = $call('POST', '/api/v1/admin/system/update/rollback', ['release_id' => 1], ['x-csrf-token' => $csrf]);
+    $expectStatus(503, $status, 'Release rollback must remain blocked without a full backup provider');
 
     [$status, $draft] = $call('GET', '/api/v1/admin/draft');
     $expectStatus(200, $status, 'Authenticated administrator should read Draft');

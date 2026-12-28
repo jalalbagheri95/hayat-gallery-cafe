@@ -6,9 +6,9 @@ import {
   Menu as MenuIcon, MoreHorizontal, Package, Pencil, Plus, Search, Settings, ShieldCheck,
   GlassWater, Croissant, CakeSlice, Salad, Utensils, CupSoda,
   Sparkles, Tag, Trash2, Upload, X, Clock3, ExternalLink, RotateCcw, SlidersHorizontal,
-  CircleAlert, CheckCircle2, Copy, Power, History, BarChart3, ShoppingBag, Home, Video, Moon, Sun, Paintbrush, Type, Palette, LayoutGrid, Monitor, Smartphone, MapPin, Instagram, Images, ArrowUpRight,
+  CircleAlert, CheckCircle2, Copy, Power, History, BarChart3, ShoppingBag, Home, Video, Moon, Sun, Paintbrush, Type, Palette, LayoutGrid, Monitor, Smartphone, MapPin, Instagram, Images, ArrowUpRight, Server, RefreshCw,
 } from 'lucide-react'
-import type { AdminUser, Category, DesignSettings, Language, MenuSettings, MenuSnapshot, Product, Revision, UploadedMedia, Variant } from './types'
+import type { AdminUser, Category, DesignSettings, Language, MenuSettings, MenuSnapshot, Product, ReleaseHistoryItem, Revision, StagedUpdate, SystemStatus, UpdateCheck, UpdateHistoryItem, UploadedMedia, Variant } from './types'
 import { defaultSettings, defaultDesign, mergeDesign, mergeMenuSettings, makeId, makeSnapshot } from './data'
 import { api, ApiError } from './services/api'
 
@@ -291,12 +291,18 @@ function App() {
   const [publicSnapshot, setPublicSnapshot] = useState<MenuSnapshot | null>(null)
   const [previewSnapshot, setPreviewSnapshot] = useState<MenuSnapshot | null>(null)
   const [revisions, setRevisions] = useState<Revision[]>([])
+  const [systemStatus, setSystemStatus] = useState<SystemStatus | null>(null)
+  const [updateHistory, setUpdateHistory] = useState<UpdateHistoryItem[]>([])
+  const [releaseHistory, setReleaseHistory] = useState<ReleaseHistoryItem[]>([])
+  const [latestUpdate, setLatestUpdate] = useState<UpdateCheck | null>(null)
+  const [stagedUpdate, setStagedUpdate] = useState<StagedUpdate | null>(null)
+  const [updateBusy, setUpdateBusy] = useState(false)
   const [session, setSession] = useState<AdminUser | null>(null)
   const [draftVersion, setDraftVersion] = useState(0)
   const [loading, setLoading] = useState(true)
   const [cloudError, setCloudError] = useState('')
   const [notice, setNotice] = useState<{ type: 'success' | 'error' | 'info'; text: string } | null>(null)
-  const [adminTab, setAdminTab] = useState<'overview' | 'products' | 'categories' | 'design' | 'settings' | 'history'>('overview')
+  const [adminTab, setAdminTab] = useState<'overview' | 'products' | 'categories' | 'design' | 'settings' | 'history' | 'system'>('overview')
   const [editingProduct, setEditingProduct] = useState<Product | null>(null)
   const [editingCategory, setEditingCategory] = useState<Category | null>(null)
   const [productQuery, setProductQuery] = useState('')
@@ -330,7 +336,11 @@ function App() {
 
   const loadAdminData = async () => {
     await api.csrf()
+    const [status, updates, releases] = await Promise.all([api.systemStatus(), api.updateHistory(), api.releaseHistory()])
     await Promise.all([loadDraft(), loadRevisions()])
+    setSystemStatus(status)
+    setUpdateHistory(updates)
+    setReleaseHistory(releases)
   }
 
   const refreshPublic = async () => {
@@ -548,6 +558,36 @@ function App() {
     }
   }
 
+  const checkUpdate = async () => {
+    setUpdateBusy(true)
+    try {
+      const result = await api.checkUpdate()
+      setLatestUpdate(result)
+      setUpdateHistory(await api.updateHistory())
+      if (!result.update_available) notify('نسخه جدیدی منتشر نشده است.', 'info')
+      else if (!result.compatible) notify('نسخه جدید پیدا شد، اما با محیط فعلی سازگار نیست.', 'error')
+      else notify(`نسخه ${result.target_version} آماده دریافت است.`)
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'بررسی نسخه جدید انجام نشد.', 'error')
+    } finally {
+      setUpdateBusy(false)
+    }
+  }
+
+  const stageUpdate = async () => {
+    setUpdateBusy(true)
+    try {
+      const result = await api.stageUpdate()
+      setStagedUpdate(result)
+      setUpdateHistory(await api.updateHistory())
+      notify(`بسته نسخه ${result.version} دریافت و اعتبارسنجی شد.`)
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'دریافت بسته به‌روزرسانی انجام نشد.', 'error')
+    } finally {
+      setUpdateBusy(false)
+    }
+  }
+
   const exportMenu = () => {
     const payload = { version: 2, exported_at: new Date().toISOString(), settings, categories, products }
     const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }))
@@ -666,6 +706,11 @@ function App() {
       setCategories([])
       setProducts([])
       setRevisions([])
+      setSystemStatus(null)
+      setUpdateHistory([])
+      setReleaseHistory([])
+      setLatestUpdate(null)
+      setStagedUpdate(null)
       setSettings(defaultSettings)
       setSettingsDraft(defaultSettings)
       setCloudError('')
@@ -712,6 +757,8 @@ function App() {
       onEditProduct={setEditingProduct} editingProduct={editingProduct} onDeleteProduct={deleteProduct} onSaveProduct={saveProduct} onMoveProduct={moveProduct} onMoveCategory={moveCategory} onRestoreRevision={restoreRevision}
       onAddCategory={() => setEditingCategory(blankCategory(categories.length))} onEditCategory={setEditingCategory} editingCategory={editingCategory}
       onDeleteCategory={deleteCategory} onSaveCategory={saveCategory} onSaveSettings={saveSettings}
+      systemStatus={systemStatus} updateHistory={updateHistory} releaseHistory={releaseHistory} latestUpdate={latestUpdate} stagedUpdate={stagedUpdate}
+      updateBusy={updateBusy} onCheckUpdate={checkUpdate} onStageUpdate={stageUpdate}
       query={productQuery} setQuery={setProductQuery} categoryFilter={productCategoryFilter} setCategoryFilter={setProductCategoryFilter}
       bulkPercent={bulkPercent} setBulkPercent={setBulkPercent} showBulk={showBulk} setShowBulk={setShowBulk} onBulkAdjust={bulkAdjust}
       onExport={exportMenu} onImport={importMenu} importBusy={importBusy} onSignOut={signOut} uploadImage={uploadImage} uploadVideo={uploadVideo} uploadFont={uploadFont}
@@ -1140,7 +1187,7 @@ function ProductDetailModal({ product, settings, language, onClose }: { product:
 
 type AdminProps = {
   categories: Category[]; products: Product[]; settings: MenuSettings; settingsDraft: MenuSettings; setSettingsDraft: (v: MenuSettings) => void; revisions: Revision[];
-  activeTab: 'overview' | 'products' | 'categories' | 'design' | 'settings' | 'history';
+  activeTab: 'overview' | 'products' | 'categories' | 'design' | 'settings' | 'history' | 'system';
   setActiveTab: (v: AdminProps['activeTab']) => void; onOpenMenu: () => void; onOpenHome: () => void; onPreview: (draftSettings?: MenuSettings) => void;
   onPublish: () => void; publishBusy: boolean; onAddProduct: () => void;
   onEditProduct: (v: Product | null) => void; editingProduct: Product | null; onMoveProduct: (product: Product, direction: -1 | 1) => void; onMoveCategory: (category: Category, direction: -1 | 1) => void; onRestoreRevision: (revision: Revision) => void; onDeleteProduct: (id: string) => void; onSaveProduct: (v: Product) => Promise<boolean>;
@@ -1150,6 +1197,8 @@ type AdminProps = {
   bulkPercent: string; setBulkPercent: (v: string) => void; showBulk: boolean; setShowBulk: (v: boolean) => void;
   onBulkAdjust: () => void; onExport: () => void; onImport: (e: ChangeEvent<HTMLInputElement>) => void;
   importBusy: boolean; onSignOut: () => void; uploadImage: (file: File) => Promise<UploadedMedia>; uploadVideo: (file: File) => Promise<UploadedMedia>; uploadFont: (file: File) => Promise<string>;
+  systemStatus: SystemStatus | null; updateHistory: UpdateHistoryItem[]; releaseHistory: ReleaseHistoryItem[]; latestUpdate: UpdateCheck | null; stagedUpdate: StagedUpdate | null;
+  updateBusy: boolean; onCheckUpdate: () => void; onStageUpdate: () => void;
   notice: { type: 'success' | 'error' | 'info'; text: string } | null; onDismissNotice: () => void;
 }
 
@@ -1172,7 +1221,7 @@ function AdminScreen(props: AdminProps) {
   }).sort((a, b) => a.sort_order - b.sort_order)
   const titleMap = {
     overview: ['نمای کلی', 'OVERVIEW'], products: ['مدیریت محصولات', 'PRODUCTS'],
-    categories: ['دسته‌بندی‌ها', 'CATEGORIES'], design: ['طراحی و ظاهر سایت', 'DESIGN STUDIO'], settings: ['تنظیمات کافه', 'SETTINGS'], history: ['تاریخچه انتشار', 'PUBLISH HISTORY'],
+    categories: ['دسته‌بندی‌ها', 'CATEGORIES'], design: ['طراحی و ظاهر سایت', 'DESIGN STUDIO'], settings: ['تنظیمات کافه', 'SETTINGS'], history: ['تاریخچه انتشار', 'PUBLISH HISTORY'], system: ['سیستم و به‌روزرسانی', 'SYSTEM & UPDATES'],
   } as const
   const nav = [
     { id: 'overview' as const, label: 'داشبورد', icon: LayoutDashboard },
@@ -1181,6 +1230,7 @@ function AdminScreen(props: AdminProps) {
     { id: 'design' as const, label: 'طراحی و ظاهر', icon: Paintbrush },
     { id: 'settings' as const, label: 'تنظیمات', icon: Settings },
     { id: 'history' as const, label: 'تاریخچه', icon: History },
+    { id: 'system' as const, label: 'سیستم و به‌روزرسانی', icon: Server },
   ]
 
   const moveCategory = (item: Category, direction: -1 | 1) => onMoveCategory(item, direction)
@@ -1267,11 +1317,63 @@ function AdminScreen(props: AdminProps) {
         {activeTab === 'settings' && <SettingsPanel settings={settingsDraft} setSettings={setSettingsDraft} onSave={() => onSaveSettings(settingsDraft)} uploadImage={props.uploadImage} uploadVideo={props.uploadVideo}/ >}
 
         {activeTab === 'history' && <section className="panel-card history-panel"><div className="panel-heading"><div><h2>نسخه‌های منتشرشده</h2><p>تاریخچه انتشار منو برای بررسی تغییرات</p></div><History size={19}/></div>{revisions.length === 0 ? <div className="empty-inline">هنوز نسخه‌ای منتشر نشده است.</div> : <div className="history-list">{revisions.map((revision, index) => <div className="history-item" key={revision.id}><div className="history-marker">{index === 0 ? <Check size={15}/> : <Clock3 size={15}/>}</div><div className="history-details"><strong>نسخه {revision.version_label}</strong><span>{revision.summary || 'انتشار منو'}</span><small>{new Date(revision.published_at).toLocaleString('fa-IR')}</small></div>{index === 0 && <span className="current-version">نسخه فعلی</span>}<button className="btn btn-light btn-small" onClick={() => onRestoreRevision(revision)}><RotateCcw size={13}/> بارگذاری پیش‌نویس</button></div>)}</div>}</section>}
+
+        {activeTab === 'system' && <SystemPanel status={props.systemStatus} updates={props.updateHistory} releases={props.releaseHistory} latest={props.latestUpdate} staged={props.stagedUpdate} busy={props.updateBusy} onCheck={props.onCheckUpdate} onStage={props.onStageUpdate}/>}
       </div>
     </main>
 
     {props.editingProduct && <ProductEditor product={props.editingProduct} categories={categories} currency={settings.currency} onClose={() => props.onEditProduct(null as any)} onSave={props.onSaveProduct} uploadImage={props.uploadImage}/>}
     {props.editingCategory && <CategoryEditor category={props.editingCategory} onClose={() => props.onEditCategory(null as any)} onSave={props.onSaveCategory} uploadImage={props.uploadImage}/>}
+  </div>
+}
+
+function SystemPanel({ status, updates, releases, latest, staged, busy, onCheck, onStage }: {
+  status: SystemStatus | null; updates: UpdateHistoryItem[]; releases: ReleaseHistoryItem[]; latest: UpdateCheck | null; staged: StagedUpdate | null;
+  busy: boolean; onCheck: () => void; onStage: () => void;
+}) {
+  const formatBytes = (bytes: number) => bytes < 1024 * 1024 ? `${Math.ceil(bytes / 1024)} KB` : `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+  const statusLabels: Record<string, string> = {
+    checked: 'بررسی شد', incompatible: 'ناسازگار', staged: 'دریافت و اعتبارسنجی شد', installing: 'در حال نصب', installed: 'نصب شد', failed: 'ناموفق', rolled_back: 'بازگشت نسخه',
+  }
+
+  return <div className="system-panel-stack">
+    <section className="panel-card system-overview-card">
+      <div className="panel-heading"><div><h2>وضعیت سیستم</h2><p>نسخه برنامه و پیش‌نیازهای محیط اجرا</p></div><Server size={20}/></div>
+      {status ? <div className="system-version-grid">
+        <div><span>نسخه برنامه</span><strong>v{status.version}</strong></div>
+        <div><span>نسخه Schema</span><strong>{status.schema_version}</strong></div>
+        <div><span>PHP</span><strong>{status.php_version}</strong></div>
+        <div><span>MariaDB</span><strong>{status.database_version}</strong></div>
+      </div> : <div className="empty-inline">اطلاعات سیستم در دسترس نیست.</div>}
+      <div className="system-update-actions"><button className="btn btn-dark" onClick={onCheck} disabled={busy}><RefreshCw size={15}/>{busy ? 'در حال بررسی...' : 'بررسی نسخه جدید'}</button><span>کانال انتشار: Stable</span></div>
+    </section>
+
+    <section className="panel-card system-update-card">
+      <div className="panel-heading"><div><h2>به‌روزرسانی نرم‌افزار</h2><p>بررسی امضا، سازگاری و دریافت بسته رسمی</p></div><Download size={20}/></div>
+      {!latest ? <div className="empty-inline">هنوز نسخه‌ای بررسی نشده است.</div> : <div className="system-release-summary">
+        <div className="system-release-head"><div><span>نسخه نصب‌شده</span><strong>v{latest.current_version}</strong></div><ArrowLeft size={18}/><div><span>آخرین نسخه</span><strong>v{latest.target_version}</strong></div></div>
+        <div className={`system-compatibility ${latest.update_available && latest.compatible ? 'is-ready' : latest.update_available ? 'is-warning' : 'is-current'}`}>
+          {latest.update_available && latest.compatible ? <CheckCircle2 size={17}/> : latest.update_available ? <CircleAlert size={17}/> : <ShieldCheck size={17}/>}
+          <span>{!latest.update_available ? 'نسخه نصب‌شده به‌روز است.' : latest.compatible ? 'نسخه جدید با PHP، MariaDB و Schema فعلی سازگار است.' : 'این نسخه با محیط فعلی سازگار نیست.'}</span>
+        </div>
+        {latest.reasons.length > 0 && <ul className="system-compatibility-reasons">{latest.reasons.map((reason) => <li key={reason}>{reason}</li>)}</ul>}
+        <div className="system-release-meta"><span>Commit: <code>{latest.commit.slice(0, 12)}</code></span><span>بسته: {latest.update_archive.file}</span><span>حجم: {formatBytes(latest.update_archive.size)}</span></div>
+        {latest.release_notes_url && <a className="system-release-notes" href={latest.release_notes_url} target="_blank" rel="noreferrer">مشاهده تغییرات نسخه <ExternalLink size={13}/></a>}
+        {latest.update_available && latest.compatible && <button className="btn btn-dark" onClick={onStage} disabled={busy}><Download size={15}/>{busy ? 'در حال دریافت...' : 'دریافت و اعتبارسنجی بسته'}</button>}
+      </div>}
+      {staged && <div className="system-staged-note"><CheckCircle2 size={17}/><div><strong>نسخه {staged.version} آماده استیج است.</strong><span>{staged.archive_path} · SHA-256: {staged.archive_sha256.slice(0, 16)}…</span></div></div>}
+      <div className="system-install-lock"><ShieldCheck size={18}/><div><strong>نصب و Rollback موقتاً قفل هستند</strong><p>بسته ابتدا در مسیر خصوصی ذخیره و اعتبارسنجی می‌شود. اجرای نصب پس از تکمیل Backup و Restore کامل فایل‌ها و دیتابیس در Sprint 9 فعال خواهد شد.</p></div><button className="btn btn-light btn-small" disabled>نصب نسخه</button></div>
+    </section>
+
+    <section className="panel-card system-history-card">
+      <div className="panel-heading"><div><h2>تاریخچه بررسی و دریافت</h2><p>عملیات Update ثبت‌شده در این نصب</p></div><History size={19}/></div>
+      {updates.length === 0 ? <div className="empty-inline">هنوز عملیات به‌روزرسانی ثبت نشده است.</div> : <div className="table-wrap"><table className="admin-table"><thead><tr><th>نسخه مقصد</th><th>وضعیت</th><th>مرحله</th><th>زمان</th></tr></thead><tbody>{updates.map((item) => <tr key={item.id}><td><strong>v{item.target_version}</strong><small>از v{item.from_version}</small></td><td><span className={`status-pill ${item.status === 'staged' || item.status === 'installed' ? 'active' : item.status === 'failed' || item.status === 'incompatible' ? 'inactive' : ''}`}>{statusLabels[item.status] || item.status}</span></td><td>{item.stage || '—'}</td><td>{new Date(item.created_at).toLocaleString('fa-IR')}</td></tr>)}</tbody></table></div>}
+    </section>
+
+    <section className="panel-card system-history-card">
+      <div className="panel-heading"><div><h2>نسخه‌های نصب‌شده</h2><p>تاریخچه Releaseهای ثبت‌شده روی این هاست</p></div><Package size={19}/></div>
+      {releases.length === 0 ? <div className="empty-inline">هنوز نسخه‌ای ثبت نشده است.</div> : <div className="history-list">{releases.map((release) => <div className="history-item" key={release.id}><div className="history-marker"><Check size={15}/></div><div className="history-details"><strong>نسخه {release.version}</strong><span>Schema {release.schema_version} · {release.source}</span><small>{new Date(release.installed_at).toLocaleString('fa-IR')}</small></div>{release.installed_by_name && <span className="current-version">{release.installed_by_name}</span>}</div>)}</div>}
+    </section>
   </div>
 }
 
