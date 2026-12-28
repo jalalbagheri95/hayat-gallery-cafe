@@ -83,6 +83,8 @@ $menuMigration = require dirname(__DIR__) . '/database/migrations/20261228000300
 $assertTrue($menuMigration instanceof MigrationInterface, 'Menu migration should implement the migration contract');
 $mediaMigration = require dirname(__DIR__) . '/database/migrations/20261228000400_create_media_storage.php';
 $assertTrue($mediaMigration instanceof MigrationInterface, 'Media migration should implement the migration contract');
+$publishingMigration = require dirname(__DIR__) . '/database/migrations/20261228000500_create_publishing_revisions.php';
+$assertTrue($publishingMigration instanceof MigrationInterface, 'Publishing migration should implement the migration contract');
 
 $sessionConfig = new Config([
     'app' => ['environment' => 'development'],
@@ -151,6 +153,14 @@ $mediaUpload = $authKernel->handle(new Request('POST', '/api/v1/admin/media'));
 $assertSame(401, $mediaUpload->status, 'Media upload should reject anonymous users');
 $mediaDelete = $authKernel->handle(new Request('DELETE', '/api/v1/admin/media/00000000-0000-4000-8000-000000000001'));
 $assertSame(401, $mediaDelete->status, 'Media deletion should reject anonymous users');
+$publishUnauthorized = $authKernel->handle(new Request('POST', '/api/v1/admin/publish'));
+$assertSame(401, $publishUnauthorized->status, 'Publishing should reject anonymous users');
+$revisionListUnauthorized = $authKernel->handle(new Request('GET', '/api/v1/admin/revisions'));
+$assertSame(401, $revisionListUnauthorized->status, 'Revision history should reject anonymous users');
+$revisionDetailUnauthorized = $authKernel->handle(new Request('GET', '/api/v1/admin/revisions/1'));
+$assertSame(401, $revisionDetailUnauthorized->status, 'Revision detail should reject anonymous users');
+$revisionRestoreUnauthorized = $authKernel->handle(new Request('POST', '/api/v1/admin/revisions/1/restore'));
+$assertSame(401, $revisionRestoreUnauthorized->status, 'Revision restore should reject anonymous users');
 $publicMenuUnavailable = $authKernel->handle(new Request('GET', '/api/v1/menu'));
 $assertSame(503, $publicMenuUnavailable->status, 'Public menu API should report unavailable database as 503');
 
@@ -301,4 +311,4 @@ $_SERVER = $oldServer;
 $_POST = $oldPost;
 $_FILES = $oldFiles;
 
-fwrite(STDOUT, sprintf("PASS: %d backend foundation assertions\n", $assertions));
+fwrite(STDOUT, sprintf("PASS: %d backend assertions\n", $assertions));

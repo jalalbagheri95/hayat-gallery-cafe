@@ -9,6 +9,7 @@ use Hayat\Core\Database\DatabaseConnection;
 use Hayat\Modules\Auth\Http\AuthController;
 use Hayat\Modules\Menu\Http\MenuController;
 use Hayat\Modules\Media\Http\MediaController;
+use Hayat\Modules\Publishing\Http\PublishingController;
 
 final class Kernel
 {
@@ -87,6 +88,12 @@ final class Kernel
         $this->router->get('/api/v1/admin/media', [$media, 'index']);
         $this->router->post('/api/v1/admin/media', [$media, 'upload']);
         $this->router->delete('/api/v1/admin/media/{id}', [$media, 'delete']);
+
+        $publishing = new PublishingController($this->config);
+        $this->router->post('/api/v1/admin/publish', [$publishing, 'publish']);
+        $this->router->get('/api/v1/admin/revisions', [$publishing, 'revisions']);
+        $this->router->get('/api/v1/admin/revisions/{id}', [$publishing, 'revision']);
+        $this->router->post('/api/v1/admin/revisions/{id}/restore', [$publishing, 'restore']);
 
         $this->router->get('/api/v1/health', function (): Response {
             try {

@@ -171,8 +171,8 @@ public_html/
 | `Products` | CRUD، قیمت، موجودی، تنوع و مرتب‌سازی محصولات |
 | `Settings` | تنظیمات کافه، زبان و تنظیمات طراحی |
 | `Media` | Upload، metadata، URL، حذف کنترل‌شده و وابستگی رسانه |
-| `Publishing` | اعتبارسنجی و انتشار اتمیک Draft |
-| `Revisions` | فهرست، مشاهده و بازیابی Revision به Draft |
+| `Publishing` | اعتبارسنجی، قفل و انتشار اتمیک Draft |
+| `Revisions` | فهرست، مشاهده، Hash و بازیابی Revision به Draft؛ تاریخچه Append-only |
 | `System` | نسخه نصب‌شده، سلامت و تنظیمات عملیاتی |
 | `Updater` | دریافت، اعتبارسنجی و نصب Release و Rollback |
 | `Backup` | ساخت، دانلود، اعتبارسنجی و Restore بک‌آپ کامل |
@@ -235,7 +235,7 @@ ModuleName/
 | GET | `/admin/revisions` | تاریخچه انتشار |
 | GET | `/admin/revisions/{id}` | مشاهده Snapshot یک نسخه |
 | POST | `/admin/revisions/{id}/restore` | کپی نسخه قدیمی به Draft |
-| POST | `/admin/media` | آپلود رسانه |
+| POST | `/admin/media` | آپلود رسانه با `multipart/form-data` و فیلدهای `kind` و `file` |
 | GET | `/admin/media` | فهرست رسانه‌های فعال با فیلتر نوع |
 | DELETE | `/admin/media/{id}` | حذف رسانه پس از بررسی وابستگی |
 | GET | `/admin/system` | نسخه و وضعیت سیستم |
@@ -246,19 +246,19 @@ ModuleName/
 | GET | `/admin/backups/{id}/download` | دانلود بک‌آپ |
 | POST | `/admin/backups/restore` | Restore با تأیید صریح |
 
-مسیرهای Auth و CRUD پایه منو در Sprintهای 2 و 3 پیاده‌سازی شده‌اند. مسیرهای Publish، Revision، Media، Update و Backup در Sprintهای بعدی اضافه می‌شوند. قرارداد دقیق Pagination، فیلترها و سیاست Idempotency در مراحل سخت‌سازی نهایی می‌شود.
+مسیرهای Auth، CRUD منو، Media و Publish/Revision در Sprintهای 2 تا 5 پیاده‌سازی شده‌اند. مسیرهای Update و Backup در Sprintهای بعدی اضافه می‌شوند. قرارداد دقیق Pagination، فیلترها و سیاست Idempotency در مراحل سخت‌سازی نهایی می‌شود.
 
 ## ۸. گردش Draft، Preview و Published
 
-1. پنل پس از احراز هویت، Draft را از API مدیریتی می‌خواند.
+1. پنل پس از احراز هویت، Draft و `draft_version` سازگار را از API مدیریتی می‌خواند.
 2. تغییر محصول، دسته‌بندی یا تنظیمات از طریق API ذخیره می‌شود و فقط Draft را تغییر می‌دهد.
 3. Preview از Draft دریافت‌شده ساخته می‌شود و نباید به API عمومی متصل شود.
-4. Publish در یک Transaction، قفل انتشار را می‌گیرد، Draft را اعتبارسنجی می‌کند، Snapshot کامل می‌سازد، Revision جدید را ثبت و رکورد Published را تعویض می‌کند.
+4. Publish در یک Transaction، قفل انتشار را می‌گیرد، `expected_draft_version` و `expected_revision_id` را بررسی می‌کند، Draft را اعتبارسنجی می‌کند، Snapshot کامل Draft را در Revision تغییرناپذیر ثبت و Snapshot عمومی فیلترشده را در `public_menu` جایگزین می‌کند.
 5. در صورت شکست، Transaction Rollback می‌شود و نسخه عمومی قبلی بدون تغییر باقی می‌ماند.
 6. سایت عمومی فقط `public_menu`/آخرین Snapshot را می‌خواند.
 7. Restore یک Revision قدیمی، محتوای آن را در Draft کپی می‌کند. برای عمومی شدن باید Publish جداگانه انجام شود؛ Revision قدیمی حذف یا بازنویسی نمی‌شود.
 
-برای جلوگیری از Race Condition، انتشار با قفل سطری در MariaDB و شماره Revision اتمیک انجام می‌شود. Cache عمومی باید با شماره Revision یا ETag باطل شود.
+برای جلوگیری از Race Condition، هر تغییر Draft نسخه `draft_version` را با Trigger دیتابیس افزایش می‌دهد. Publish/Restore ردیف `system_state` را قفل و نسخه مورد انتظار کلاینت را بررسی می‌کنند. Revision با Snapshot hash ثبت و به‌صورت Append-only محافظت می‌شود. Cache عمومی باید با شماره Revision یا ETag باطل شود.
 
 ## ۹. احراز هویت و امنیت
 

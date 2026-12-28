@@ -80,6 +80,15 @@ SQL);
         return is_array($row) ? $this->map($row) : null;
     }
 
+    /** @return array<string, mixed>|null Includes soft-deleted rows for revision restoration. */
+    public function findAny(string $id): ?array
+    {
+        $statement = $this->connection->prepare('SELECT * FROM media_files WHERE id = :id LIMIT 1');
+        $statement->execute(['id' => $id]);
+        $row = $statement->fetch();
+        return is_array($row) ? $this->map($row) : null;
+    }
+
     /** @param array<string, mixed> $row @return array<string, mixed> */
     private function map(array $row): array
     {

@@ -157,29 +157,34 @@ Index: `(media_type, created_at)` و Unique روی `relative_path` و `stored_na
 
 ### ۳.۷ `public_menu`
 
-یک رکورد فعال برای آخرین نسخه عمومی:
+یک رکورد فعال برای آخرین نسخه عمومی؛ در نصب تازه تا اولین Publish وجود ندارد:
 
 | ستون | نوع پیشنهادی | توضیح |
 |---|---|---|
 | `id` | `TINYINT UNSIGNED` | PK، مقدار ثابت 1 |
-| `snapshot_json` | `LONGTEXT` | Snapshot کامل و اعتبارسنجی‌شده |
+| `revision_id` | `BIGINT UNSIGNED` | FK به Revision جاری |
+| `snapshot_json` | `LONGTEXT` | Snapshot عمومی شامل دسته‌ها/محصولات فعال و تنظیمات |
+| `snapshot_sha256` | `CHAR(64)` | Hash Snapshot عمومی؛ پیش از ارائه به مرورگر بررسی می‌شود |
 | `published_at` | `DATETIME(6)` | UTC |
 | `published_by` | `CHAR(36)` | FK به مدیر، Nullable در صورت حذف مدیر |
 
-این جدول تنها منبع داده API عمومی است. Endpoint عمومی نباید با Join کردن جداول Draft داده منتشرنشده را برگرداند. اتصال `revision_id` پس از ایجاد جدول Revision در Sprint 5 اضافه می‌شود.
+این جدول تنها منبع داده API عمومی است. Endpoint عمومی نباید با Join کردن جداول Draft داده منتشرنشده را برگرداند.
 
 ### ۳.۸ `menu_revisions`
 
 | ستون | نوع پیشنهادی | توضیح |
 |---|---|---|
 | `id` | `BIGINT UNSIGNED AUTO_INCREMENT` | PK و شماره ترتیبی یکتا |
-| `version_label` | `VARCHAR(40)` | برچسب نمایشی مثل Revision 12 |
+| `version_label` | `VARCHAR(40)` | برچسب نمایشی یکتا برای هر انتشار |
 | `summary` | `VARCHAR(500)` | خلاصه انتشار |
-| `snapshot_json` | `LONGTEXT` | Snapshot کامل همان لحظه |
+| `snapshot_json` | `LONGTEXT` | Snapshot کامل Draft همان لحظه، شامل موارد غیرفعال |
+| `snapshot_sha256` | `CHAR(64)` | Hash محتوای Snapshot برای بررسی یکپارچگی |
+| `draft_version` | `BIGINT UNSIGNED` | نسخه Draft هنگام انتشار |
+| `schema_version` | `INT UNSIGNED` | نسخه Schema هنگام انتشار |
 | `published_by` | `CHAR(36)` | FK به مدیر |
 | `published_at` | `DATETIME(6)` | UTC |
 
-Revisionها Append-only هستند. هیچ API عادی برای ویرایش یا حذف Revision وجود ندارد. شماره `id` به‌عنوان ترتیب قطعی استفاده می‌شود؛ از `MAX(version)+1` بدون قفل استفاده نمی‌شود.
+Revisionها Append-only هستند و Trigger دیتابیس هرگونه UPDATE/DELETE را رد می‌کند. Hash هنگام خواندن Revision نیز بررسی می‌شود. هیچ API عادی برای ویرایش یا حذف Revision وجود ندارد. شماره `id` به‌عنوان ترتیب قطعی استفاده می‌شود؛ از `MAX(version)+1` بدون قفل استفاده نمی‌شود.
 
 ### ۳.۹ `audit_logs`
 
@@ -201,7 +206,7 @@ Indexهای پیشنهادی: `(created_at)`, `(actor_id, created_at)`, `(action
 | جدول | کاربرد |
 |---|---|
 | `schema_migrations` | نام Migration، checksum، زمان و نتیجه اجرا |
-| `system_state` | نسخه نصب‌شده، Schema version، قفل Update و وضعیت عملیات |
+| `system_state` | نسخه نصب‌شده، Schema version، `draft_version`، قفل Update و وضعیت عملیات |
 | `system_releases` | تاریخچه نسخه‌های نصب‌شده و نتیجه Update/Rollback |
 | `backup_records` | شناسه، نوع، حجم، checksum، زمان و وضعیت بک‌آپ؛ بدون ذخیره رمز |
 
@@ -211,22 +216,24 @@ Indexهای پیشنهادی: `(created_at)`, `(actor_id, created_at)`, `(action
 
 جداول `menu_categories`, `menu_products` و `menu_settings` همیشه نماینده Draft فعلی هستند. هر ذخیره پنل فقط این جداول را تغییر می‌دهد.
 
+هر تغییر در `menu_categories`, `menu_products` یا `menu_settings` توسط Trigger دیتابیس مقدار `system_state.draft_version` را افزایش می‌دهد. Publish و Restore ابتدا ردیف `system_state` را با `SELECT ... FOR UPDATE` قفل می‌کنند؛ بنابراین تغییر هم‌زمان Draft تا پایان عملیات منتظر می‌ماند.
+
 انتشار باید:
 
 1. یک Transaction جدید باز کند.
-2. رکورد قفل انتشار در `system_state` را با `SELECT ... FOR UPDATE` قفل کند.
+2. رکورد قفل انتشار در `system_state` را با `SELECT ... FOR UPDATE` قفل و `expected_draft_version` و `expected_revision_id` ارسالی را مقایسه کند.
 3. تنظیمات، دسته‌بندی‌ها و محصولات Draft را بخواند.
 4. روابط، فعال بودن دسته، قیمت، Variantها و Media referenceها را اعتبارسنجی کند.
 5. Snapshot کامل و نرمال‌شده تولید کند.
 6. Snapshot را در `menu_revisions` درج کند.
-7. رکورد یگانه `public_menu` را به Revision جدید متصل و Snapshot را به‌روزرسانی کند.
+7. رکورد یگانه `public_menu` را به Revision جدید متصل و Snapshot عمومی فیلترشده را به‌روزرسانی کند.
 8. Transaction را Commit کند.
 
 اگر هر مرحله شکست خورد، Rollback انجام می‌شود و Snapshot عمومی قبلی باقی می‌ماند. Cache API عمومی بر اساس `revision_id` یا ETag جدید Invalid می‌شود.
 
 ### Restore محتوا
 
-Restore از Revision قدیمی، Snapshot آن را با اعتبارسنجی کامل در جداول Draft جایگزین می‌کند. `public_menu` تغییر نمی‌کند. پس از بازبینی، مدیر باید Publish بزند؛ در نتیجه یک Revision تازه ساخته می‌شود و تاریخچه قبلی حفظ می‌شود.
+Restore از Revision قدیمی، Snapshot کامل آن را با اعتبارسنجی کامل در جداول Draft جایگزین می‌کند. `public_menu` تغییر نمی‌کند. Restore با `expected_draft_version` از بازنویسی تغییرات هم‌زمان جلوگیری می‌کند. پس از بازبینی، مدیر باید Publish بزند؛ در نتیجه یک Revision تازه ساخته می‌شود و تاریخچه قبلی حفظ می‌شود.
 
 ## ۵. روابط و سیاست حذف
 

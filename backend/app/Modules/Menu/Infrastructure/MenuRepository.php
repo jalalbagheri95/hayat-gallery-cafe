@@ -93,23 +93,96 @@ final class MenuRepository
     /** @return array{settings: array<string, mixed>, categories: list<array<string, mixed>>, products: list<array<string, mixed>>} */
     public function draftSnapshot(): array
     {
-        return ['settings' => $this->settings(), 'categories' => $this->categories(), 'products' => $this->products()];
+        $ownsTransaction = !$this->connection->inTransaction();
+        if ($ownsTransaction) {
+            $this->connection->exec('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
+            $this->connection->beginTransaction();
+        }
+        try {
+            $snapshot = [
+                'draft_version' => $this->draftVersion(),
+                'settings' => $this->settings(),
+                'categories' => $this->categories(),
+                'products' => $this->products(),
+            ];
+            if ($ownsTransaction) {
+                $this->connection->commit();
+            }
+            return $snapshot;
+        } catch (\Throwable $error) {
+            if ($ownsTransaction && $this->connection->inTransaction()) {
+                $this->connection->rollBack();
+            }
+            throw $error;
+        }
     }
 
     /** @return array<string, mixed>|null */
     public function publishedSnapshot(): ?array
     {
-        $statement = $this->connection->query('SELECT snapshot_json, published_at FROM public_menu WHERE id = 1 LIMIT 1');
+        $statement = $this->connection->query('SELECT revision_id, snapshot_json, snapshot_sha256, published_at FROM public_menu WHERE id = 1 LIMIT 1');
         $row = $statement->fetch();
         if (!is_array($row)) {
             return null;
         }
+        if (!hash_equals((string) $row['snapshot_sha256'], hash('sha256', (string) $row['snapshot_json']))) {
+            throw new \RuntimeException('Published menu snapshot checksum does not match.');
+        }
         $snapshot = json_decode((string) $row['snapshot_json'], true, 128, JSON_THROW_ON_ERROR);
-        if (!is_array($snapshot)) {
+        if (!is_array($snapshot) || !is_array($snapshot['settings'] ?? null) || !is_array($snapshot['categories'] ?? null) || !is_array($snapshot['products'] ?? null)) {
             throw new \RuntimeException('Published menu snapshot is not a JSON object.');
         }
-        $snapshot['published_at'] ??= (string) $row['published_at'];
+        if (isset($snapshot['revision_id']) && (int) $snapshot['revision_id'] !== (int) $row['revision_id']) {
+            throw new \RuntimeException('Published menu revision reference does not match.');
+        }
+        $snapshot['revision_id'] = (int) $row['revision_id'];
+        $snapshot['published_at'] = (string) $row['published_at'];
         return $snapshot;
+    }
+
+    public function draftVersion(): int
+    {
+        $version = $this->connection->query('SELECT draft_version FROM system_state WHERE id = 1')->fetchColumn();
+        if ($version === false) {
+            throw new \RuntimeException('System state is missing. Run database migrations.');
+        }
+        return (int) $version;
+    }
+
+    /** @param array{settings: array<string, mixed>, categories: list<array<string, mixed>>, products: list<array<string, mixed>>} $snapshot */
+    public function replaceDraftSnapshot(array $snapshot): void
+    {
+        $this->connection->exec('DELETE FROM menu_products');
+        $this->connection->exec('DELETE FROM menu_categories');
+        $this->updateSettings($snapshot['settings']);
+
+        $categoryInsert = $this->connection->prepare(
+            'INSERT INTO menu_categories (id, name_fa, name_en, image_url, image_media_id, sort_order, is_active) VALUES (:id, :name_fa, :name_en, :image_url, :image_media_id, :sort_order, :is_active)',
+        );
+        foreach ($snapshot['categories'] as $category) {
+            $categoryInsert->execute([
+                'id' => $category['id'],
+                'name_fa' => $category['name_fa'],
+                'name_en' => $category['name_en'],
+                'image_url' => $category['image_url'],
+                'image_media_id' => $category['image_media_id'],
+                'sort_order' => $category['sort_order'],
+                'is_active' => $category['is_active'] ? 1 : 0,
+            ]);
+        }
+
+        $productInsert = $this->connection->prepare(<<<'SQL'
+INSERT INTO menu_products (
+    id, category_id, name_fa, name_en, description_fa, description_en, price, image_url, image_media_id, variants_json,
+    is_available, is_active, is_featured, sort_order
+) VALUES (
+    :id, :category_id, :name_fa, :name_en, :description_fa, :description_en, :price, :image_url, :image_media_id, :variants_json,
+    :is_available, :is_active, :is_featured, :sort_order
+)
+SQL);
+        foreach ($snapshot['products'] as $product) {
+            $productInsert->execute($this->productParameters((string) $product['id'], $product));
+        }
     }
 
     public function categoryExists(string $id): bool
