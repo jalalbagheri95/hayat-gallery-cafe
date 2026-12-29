@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Hayat\Core\Config\Config;
 use Hayat\Core\Database\DatabaseConnection;
+use Hayat\Core\Database\DatabasePlatform;
 use Hayat\Core\Database\MigrationRunner;
 use Hayat\Core\Support\Uuid;
 use Hayat\Modules\Auth\Infrastructure\AdminUserRepository;
@@ -75,6 +76,7 @@ $requirements = [
     'OpenSSL' => extension_loaded('openssl'),
     'Fileinfo' => extension_loaded('fileinfo'),
     'ZIP' => extension_loaded('zip'),
+    'Mbstring' => extension_loaded('mbstring'),
     'پوشه config قابل نوشتن' => is_writable($configDirectory),
     'پوشه storage قابل نوشتن' => is_writable($storageDirectory),
     'پوشه uploads قابل نوشتن' => is_dir($root . '/uploads') && is_writable($root . '/uploads'),
@@ -127,13 +129,34 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     }
                     $testConfig = new Config(['database' => $database]);
                     $connection = DatabaseConnection::connect($testConfig);
-                    $serverVersion = (string) $connection->query('SELECT VERSION()')->fetchColumn();
-                    if (!str_contains(strtolower($serverVersion), 'mariadb')) {
-                        throw new RuntimeException('این نسخه به MariaDB 10.6 یا جدیدتر نیاز دارد.');
+                    $platform = DatabasePlatform::detect($connection);
+                    $minimumVersion = $platform->engine === 'mariadb' ? '10.6.0' : '8.0.16';
+                    if (version_compare($platform->version, $minimumVersion, '<')) {
+                        $engineLabel = $platform->engine === 'mariadb' ? 'MariaDB' : 'MySQL';
+                        throw new RuntimeException(sprintf(
+                            'نسخه %s هاست %s است؛ حداقل نسخه مورد نیاز %s است.',
+                            $engineLabel,
+                            $platform->version,
+                            $minimumVersion,
+                        ));
                     }
-                    $versionNumber = preg_match('/(\d+\.\d+\.\d+)-MariaDB/i', $serverVersion, $matches) ? $matches[1] : '0.0.0';
-                    if (version_compare($versionNumber, '10.6.0', '<')) {
-                        throw new RuntimeException('نسخه MariaDB هاست قدیمی است؛ حداقل نسخه مورد نیاز 10.6 است.');
+
+                    if ($platform->engine === 'mysql') {
+                        try {
+                            $binaryLogging = (int) $connection->query('SELECT @@GLOBAL.log_bin')->fetchColumn() === 1;
+                            $trustFunctionCreators = (int) $connection->query('SELECT @@GLOBAL.log_bin_trust_function_creators')->fetchColumn() === 1;
+                        } catch (Throwable $error) {
+                            throw new RuntimeException(
+                                'وضعیت Binary Logging در MySQL قابل بررسی نیست. از میزبان بخواهید دسترسی خواندن متغیرهای سراسری log_bin و log_bin_trust_function_creators را فراهم کند یا تنظیمات MySQL را بررسی کند.',
+                                0,
+                                $error,
+                            );
+                        }
+                        if ($binaryLogging && !$trustFunctionCreators) {
+                            throw new RuntimeException(
+                                'در MySQL با Binary Logging فعال، برای ساخت Triggerهای برنامه باید متغیر سراسری log_bin_trust_function_creators=1 فعال باشد. از پشتیبانی هاست بخواهید این تنظیم را برای سرور فعال کند؛ نصب پیش از تغییر دیتابیس متوقف شد.',
+                            );
+                        }
                     }
                     $tableCount = (int) $connection->query('SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()')->fetchColumn();
                     if ($tableCount !== 0) {

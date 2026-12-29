@@ -112,6 +112,24 @@ export const api = {
     csrfToken = result.csrf_token
   },
 
+  async updateAdminProfile(email: string, displayName: string, currentPassword: string) {
+    const result = await mutate<{ admin: AdminUser; csrf_token: string }>('/auth/profile', 'POST', {
+      email,
+      display_name: displayName,
+      current_password: currentPassword,
+    })
+    csrfToken = result.csrf_token
+    return result.admin
+  },
+
+  createAdmin(email: string, displayName: string, password: string) {
+    return mutate<{ admin: AdminUser }>('/auth/admins', 'POST', {
+      email,
+      display_name: displayName,
+      password,
+    }).then((result) => result.admin)
+  },
+
   publicMenu() {
     return request<MenuSnapshot>('/menu')
   },

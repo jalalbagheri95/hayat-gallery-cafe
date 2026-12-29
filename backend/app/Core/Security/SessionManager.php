@@ -83,13 +83,14 @@ final class SessionManager
         }
     }
 
-    public function authenticate(string $adminId, string $email): void
+    public function authenticate(string $adminId, string $email, ?string $passwordChangedAt = null): void
     {
         $this->start();
         session_regenerate_id(true);
         $_SESSION = [
             'admin_id' => $adminId,
             'admin_email' => $email,
+            'password_changed_at' => $passwordChangedAt,
             'issued_at' => time(),
             'last_activity' => time(),
             'csrf_token' => bin2hex(random_bytes(32)),
@@ -101,6 +102,25 @@ final class SessionManager
         $this->start();
         $id = $_SESSION['admin_id'] ?? null;
         return is_string($id) && $id !== '' ? $id : null;
+    }
+
+    public function passwordChangedAt(): ?string
+    {
+        $this->start();
+        $value = $_SESSION['password_changed_at'] ?? null;
+        return is_string($value) ? $value : null;
+    }
+
+    public function updatePasswordChangedAt(?string $value): void
+    {
+        $this->start();
+        $_SESSION['password_changed_at'] = $value;
+    }
+
+    public function updateAdminEmail(string $email): void
+    {
+        $this->start();
+        $_SESSION['admin_email'] = $email;
     }
 
     public function rotateSecurityToken(): string

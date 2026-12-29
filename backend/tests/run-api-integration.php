@@ -83,6 +83,85 @@ try {
     $assert(($login['data']['admin']['id'] ?? null) === $adminId, 'Login should return the authenticated administrator.');
     $csrf = (string) ($login['data']['csrf_token'] ?? '');
 
+    [$status] = $call('POST', '/api/v1/auth/profile', [
+        'email' => $email, 'display_name' => 'Updated Administrator', 'current_password' => $password,
+    ]);
+    $expectStatus(403, $status, 'Profile changes should reject requests without a CSRF token');
+    [$status] = $call('POST', '/api/v1/auth/admins', [
+        'email' => 'csrf-test-' . bin2hex(random_bytes(4)) . '@example.test',
+        'display_name' => 'CSRF Test', 'password' => 'NewAdminPassword-2026!',
+    ]);
+    $expectStatus(403, $status, 'Administrator creation should reject requests without a CSRF token');
+
+    [$status] = $call('POST', '/api/v1/auth/profile', [
+        'email' => $email, 'display_name' => 'Updated Administrator', 'current_password' => 'incorrect-current-password',
+    ], ['x-csrf-token' => $csrf]);
+    $expectStatus(422, $status, 'Profile changes should require the correct current password');
+    [$status] = $call('POST', '/api/v1/auth/profile', [
+        'email' => 'invalid-email', 'display_name' => 'Updated Administrator', 'current_password' => $password,
+    ], ['x-csrf-token' => $csrf]);
+    $expectStatus(422, $status, 'Profile changes should reject an invalid email');
+    $updatedEmail = 'updated-' . $email;
+    $previousCsrf = $csrf;
+    [$status, $profile] = $call('POST', '/api/v1/auth/profile', [
+        'email' => $updatedEmail, 'display_name' => 'Updated Administrator', 'current_password' => $password,
+    ], ['x-csrf-token' => $csrf]);
+    $expectStatus(200, $status, 'Administrator should be able to update their own profile');
+    $email = $updatedEmail;
+    $assert(($profile['data']['admin']['email'] ?? null) === $email, 'Profile update should return the normalized email.');
+    $assert(($profile['data']['admin']['display_name'] ?? null) === 'Updated Administrator', 'Profile update should persist the display name.');
+    $authRepository = new AdminUserRepository($connection);
+    $assert(!$authRepository->updateProfileIfCurrentHash($adminId, 'stale-password-hash', $email, 'Stale Profile'), 'Profile updates should reject a stale password hash to avoid concurrent credential races.');
+    $assert(!$authRepository->updatePasswordIfCurrentHash($adminId, 'stale-password-hash', password_hash('AnotherSecurePassword-2026!', PASSWORD_DEFAULT)), 'Password updates should reject a stale password hash to avoid overwriting a concurrent password change.');
+    $csrf = (string) ($profile['data']['csrf_token'] ?? '');
+    [$status] = $call('POST', '/api/v1/auth/profile', [
+        'email' => $email, 'display_name' => 'Stale Token Attempt', 'current_password' => $password,
+    ], ['x-csrf-token' => $previousCsrf]);
+    $expectStatus(403, $status, 'Profile update should rotate the CSRF token');
+
+    [$status] = $call('POST', '/api/v1/auth/password', [
+        'current_password' => 'incorrect-current-password', 'new_password' => 'NewSecurePassword-2026!',
+    ], ['x-csrf-token' => $csrf]);
+    $expectStatus(422, $status, 'Password change should reject an incorrect current password');
+    $previousCsrf = $csrf;
+    [$status, $passwordChange] = $call('POST', '/api/v1/auth/password', [
+        'current_password' => $password, 'new_password' => 'NewSecurePassword-2026!',
+    ], ['x-csrf-token' => $csrf]);
+    $expectStatus(200, $status, 'Administrator should be able to change their password');
+    $password = 'NewSecurePassword-2026!';
+    $csrf = (string) ($passwordChange['data']['csrf_token'] ?? '');
+    [$status] = $call('POST', '/api/v1/auth/admins', [
+        'email' => 'stale-token-' . bin2hex(random_bytes(4)) . '@example.test',
+        'display_name' => 'Stale Token', 'password' => 'NewAdminPassword-2026!',
+    ], ['x-csrf-token' => $previousCsrf]);
+    $expectStatus(403, $status, 'Password change should rotate the CSRF token');
+
+    [$status] = $call('POST', '/api/v1/auth/admins', [
+        'email' => 'invalid-email', 'display_name' => 'Invalid Admin', 'password' => 'short',
+    ], ['x-csrf-token' => $csrf]);
+    $expectStatus(422, $status, 'New administrator creation should reject invalid email');
+    [$status] = $call('POST', '/api/v1/auth/admins', [
+        'email' => 'short-password-' . bin2hex(random_bytes(3)) . '@example.test',
+        'display_name' => 'Weak Password', 'password' => '12345678901',
+    ], ['x-csrf-token' => $csrf]);
+    $expectStatus(422, $status, 'New administrator creation should reject passwords shorter than 12 characters');
+    [$status] = $call('POST', '/api/v1/auth/admins', [
+        'email' => 'unicode-password-' . bin2hex(random_bytes(3)) . '@example.test',
+        'display_name' => 'Unicode Password', 'password' => str_repeat('آ', 11),
+    ], ['x-csrf-token' => $csrf]);
+    $expectStatus(422, $status, 'Password length should count UTF-8 characters rather than bytes');
+    [$status] = $call('POST', '/api/v1/auth/admins', [
+        'email' => $email, 'display_name' => 'Duplicate Admin', 'password' => 'NewAdminPassword-2026!',
+    ], ['x-csrf-token' => $csrf]);
+    $expectStatus(409, $status, 'New administrator creation should reject duplicate email addresses');
+    $newAdminEmail = 'new-admin-' . bin2hex(random_bytes(4)) . '@example.test';
+    [$status, $createdAdmin] = $call('POST', '/api/v1/auth/admins', [
+        'email' => $newAdminEmail, 'display_name' => 'Second Administrator', 'password' => 'NewAdminPassword-2026!',
+    ], ['x-csrf-token' => $csrf]);
+    $expectStatus(201, $status, 'Authenticated administrator should be able to create another administrator');
+    $assert(($createdAdmin['data']['admin']['email'] ?? null) === $newAdminEmail, 'New administrator should be returned without password data.');
+    $assert(!isset($createdAdmin['data']['admin']['password_hash']), 'Administrator creation must never expose a password hash.');
+
     [$status, $system] = $call('GET', '/api/v1/admin/system');
     $expectStatus(200, $status, 'System status should be available to administrators');
     $assert((int) ($system['data']['schema_version'] ?? 0) === 8, 'System status should report the current database schema version.');
@@ -220,8 +299,41 @@ try {
     $assert(($publicSnapshot['revision_id'] ?? null) === (int) $republished['data']['revision_id'], 'Published snapshot should pass its checksum and point to the latest revision.');
     $assert(count($revisionRows) === 2, 'Revision history should contain both successful publications.');
 
+    $_SESSION['password_changed_at'] = '2000-01-01 00:00:00.000000';
+    [$status] = $call('GET', '/api/v1/admin/system');
+    $expectStatus(401, $status, 'A session created before a password change must be invalidated');
+    [$status, $csrfResponse] = $call('GET', '/api/v1/auth/csrf');
+    $expectStatus(200, $status, 'A fresh session can request a CSRF token after stale-session invalidation');
+    $csrf = (string) ($csrfResponse['data']['csrf_token'] ?? '');
+    [$status, $relogin] = $call('POST', '/api/v1/auth/login', ['email' => $email, 'password' => $password], ['x-csrf-token' => $csrf]);
+    $expectStatus(200, $status, 'Administrator can sign in again after stale-session invalidation');
+    $csrf = (string) ($relogin['data']['csrf_token'] ?? '');
     [$status] = $call('POST', '/api/v1/auth/logout', [], ['x-csrf-token' => $csrf]);
     $expectStatus(200, $status, 'Authenticated administrator should be able to log out');
+
+    [$status, $csrfResponse] = $call('GET', '/api/v1/auth/csrf');
+    $expectStatus(200, $status, 'A fresh CSRF token should be available after logout');
+    $csrf = (string) ($csrfResponse['data']['csrf_token'] ?? '');
+    [$status, $newLogin] = $call('POST', '/api/v1/auth/login', [
+        'email' => $newAdminEmail, 'password' => 'NewAdminPassword-2026!',
+    ], ['x-csrf-token' => $csrf]);
+    $expectStatus(200, $status, 'Newly created administrator should be able to sign in');
+    $assert(($newLogin['data']['admin']['display_name'] ?? null) === 'Second Administrator', 'New administrator login should return the created profile.');
+    $csrf = (string) ($newLogin['data']['csrf_token'] ?? '');
+    $newAdminId = (string) ($newLogin['data']['admin']['id'] ?? '');
+    $connection->prepare('UPDATE admin_users SET is_active = 0 WHERE id = :id')->execute(['id' => $newAdminId]);
+    [$status] = $call('POST', '/api/v1/auth/admins', [
+        'email' => 'inactive-session-' . bin2hex(random_bytes(4)) . '@example.test',
+        'display_name' => 'Inactive Session', 'password' => 'NewAdminPassword-2026!',
+    ], ['x-csrf-token' => $csrf]);
+    $expectStatus(401, $status, 'An inactive administrator session must not create additional administrators');
+    [$status, $csrfResponse] = $call('GET', '/api/v1/auth/csrf');
+    $csrf = (string) ($csrfResponse['data']['csrf_token'] ?? '');
+    [$status] = $call('POST', '/api/v1/auth/admins', [
+        'email' => 'unauthorized-' . bin2hex(random_bytes(4)) . '@example.test',
+        'display_name' => 'Unauthorized Admin', 'password' => 'NewAdminPassword-2026!',
+    ], ['x-csrf-token' => $csrf]);
+    $expectStatus(401, $status, 'Unauthenticated visitors must not be able to create administrators');
 } finally {
     (new SessionManager($config))->destroy();
 }

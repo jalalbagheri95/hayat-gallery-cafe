@@ -65,8 +65,9 @@ function copyBackend(stage, includeInstallInfrastructure) {
   writeFileSync(join(stage, 'README-INSTALL.txt'), [
     'Hayat Gallery Cafe - Installation',
     '',
-    'Requirements: PHP 8.3+, MariaDB 10.6+, PDO MySQL, OpenSSL, Fileinfo and ZIP extensions; cURL or allow_url_fopen for release downloads.',
-    '1. Create a MariaDB database and a dedicated database user in cPanel.',
+    'Requirements: PHP 8.3+, MariaDB 10.6+ or MySQL 8.0.16+, PDO MySQL, OpenSSL, Fileinfo, ZIP and Mbstring extensions; cURL or allow_url_fopen for release downloads.',
+    'For MySQL with binary logging enabled, the server must set log_bin_trust_function_creators=1 so the installer can create the application triggers.',
+    '1. Create an empty MariaDB 10.6+ or MySQL 8.0.16+ database and a dedicated database user in cPanel.',
     '2. Extract all package files into public_html.',
     '3. Enable HTTPS for the subdomain in cPanel and open https://YOUR-DOMAIN/install/.',
     '4. Enter the cPanel database credentials and the first administrator account. The web installer tests the database, creates private configuration and backup key files, runs migrations, and creates the administrator.',

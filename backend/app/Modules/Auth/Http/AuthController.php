@@ -46,10 +46,10 @@ final class AuthController
 
         $ipAddress = (string) ($_SERVER['REMOTE_ADDR'] ?? 'unknown');
         $admin = $this->service()->login($email, $password, $ipAddress);
-        $this->sessions->authenticate($admin['id'], $admin['email']);
+        $this->sessions->authenticate($admin['id'], $admin['email'], $admin['password_changed_at']);
 
         return Response::json([
-            'data' => ['admin' => $admin, 'csrf_token' => $this->sessions->csrfToken()],
+            'data' => ['admin' => ['id' => $admin['id'], 'email' => $admin['email'], 'display_name' => $admin['display_name']], 'csrf_token' => $this->sessions->csrfToken()],
             'meta' => [],
             'error' => null,
         ]);
@@ -100,10 +100,55 @@ final class AuthController
             throw new HttpException(422, 'invalid_password_payload', 'Current and new passwords are required.');
         }
 
-        $this->service()->changePassword($adminId, $current, $next);
+        $passwordChangedAt = $this->service()->changePassword($adminId, $current, $next);
+        $this->sessions->updatePasswordChangedAt($passwordChangedAt);
         $csrfToken = $this->sessions->rotateSecurityToken();
 
         return Response::json(['data' => ['password_changed' => true, 'csrf_token' => $csrfToken], 'meta' => [], 'error' => null]);
+    }
+
+    public function updateProfile(Request $request): Response
+    {
+        $this->sessions->start();
+        $this->sessions->verifyCsrf($request->headers['x-csrf-token'] ?? null);
+        $adminId = $this->sessions->adminId();
+        if ($adminId === null) {
+            throw new HttpException(401, 'authentication_required', 'Administrator authentication is required.');
+        }
+
+        $body = $request->json ?? [];
+        foreach (['email', 'display_name', 'current_password'] as $field) {
+            if (!isset($body[$field]) || !is_string($body[$field])) {
+                throw new HttpException(422, 'invalid_profile_payload', 'Email, display name and current password are required.');
+            }
+        }
+
+        $admin = $this->service()->updateProfile($adminId, $body['email'], $body['display_name'], $body['current_password']);
+        $this->sessions->updateAdminEmail($admin['email']);
+        $csrfToken = $this->sessions->rotateSecurityToken();
+
+        return Response::json(['data' => ['admin' => $admin, 'csrf_token' => $csrfToken], 'meta' => [], 'error' => null]);
+    }
+
+    public function createAdmin(Request $request): Response
+    {
+        $this->sessions->start();
+        $this->sessions->verifyCsrf($request->headers['x-csrf-token'] ?? null);
+        $adminId = $this->sessions->adminId();
+        if ($adminId === null || $this->service()->currentAdmin($adminId) === null) {
+            $this->sessions->destroy();
+            throw new HttpException(401, 'authentication_required', 'Administrator authentication is required.');
+        }
+
+        $body = $request->json ?? [];
+        foreach (['email', 'display_name', 'password'] as $field) {
+            if (!isset($body[$field]) || !is_string($body[$field])) {
+                throw new HttpException(422, 'invalid_admin_payload', 'Email, display name and password are required.');
+            }
+        }
+        $admin = $this->service()->createAdmin($body['email'], $body['display_name'], $body['password']);
+
+        return Response::json(['data' => ['admin' => $admin], 'meta' => [], 'error' => null], 201);
     }
 
     private function service(): AuthService

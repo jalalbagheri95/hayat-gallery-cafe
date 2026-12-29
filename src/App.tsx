@@ -6,7 +6,7 @@ import {
   Menu as MenuIcon, MoreHorizontal, Package, Pencil, Plus, Search, Settings, ShieldCheck,
   GlassWater, Croissant, CakeSlice, Salad, Utensils, CupSoda,
   Sparkles, Tag, Trash2, Upload, X, Clock3, ExternalLink, RotateCcw, SlidersHorizontal,
-  CircleAlert, CheckCircle2, Copy, Power, History, BarChart3, ShoppingBag, Home, Video, Moon, Sun, Paintbrush, Type, Palette, LayoutGrid, Monitor, Smartphone, MapPin, Instagram, Images, ArrowUpRight, Server, RefreshCw,
+  CircleAlert, CheckCircle2, Copy, Power, History, BarChart3, ShoppingBag, Home, Video, Moon, Sun, Paintbrush, Type, Palette, LayoutGrid, Monitor, Smartphone, MapPin, Instagram, Images, ArrowUpRight, Server, RefreshCw, UserPlus, KeyRound, UserRound,
 } from 'lucide-react'
 import type { AdminUser, BackupRecord, Category, DesignSettings, Language, MenuSettings, MenuSnapshot, Product, ReleaseHistoryItem, Revision, StagedUpdate, SystemStatus, UpdateCheck, UpdateHistoryItem, UploadedMedia, Variant } from './types'
 import { defaultSettings, defaultDesign, mergeDesign, mergeMenuSettings, makeId, makeSnapshot } from './data'
@@ -779,6 +779,22 @@ function App() {
     }
   }
 
+  const updateAdminProfile = async (email: string, displayName: string, currentPassword: string) => {
+    const updated = await api.updateAdminProfile(email, displayName, currentPassword)
+    setSession(updated)
+    notify('اطلاعات حساب مدیر به‌روزرسانی شد.')
+  }
+
+  const changeAdminPassword = async (currentPassword: string, newPassword: string) => {
+    await api.changePassword(currentPassword, newPassword)
+    notify('رمز عبور با موفقیت تغییر کرد.')
+  }
+
+  const createAdmin = async (email: string, displayName: string, password: string) => {
+    const created = await api.createAdmin(email, displayName, password)
+    notify(`حساب مدیر «${created.display_name}» ایجاد شد.`)
+  }
+
   const signOut = async () => {
     try {
       await api.logout()
@@ -832,6 +848,7 @@ function App() {
     }
     return <AdminScreen
       categories={categories} products={products} settings={settings} settingsDraft={settingsDraft} setSettingsDraft={setSettingsDraft} revisions={revisions}
+      session={session} onUpdateAdminProfile={updateAdminProfile} onChangeAdminPassword={changeAdminPassword} onCreateAdmin={createAdmin}
       activeTab={adminTab} setActiveTab={setAdminTab} onOpenMenu={openMenu} onOpenHome={openHome} onPreview={openPreview}
       onPublish={publishMenu} publishBusy={publishBusy} onAddProduct={() => setEditingProduct(blankProduct(products.length))}
       onEditProduct={setEditingProduct} editingProduct={editingProduct} onDeleteProduct={deleteProduct} onSaveProduct={saveProduct} onMoveProduct={moveProduct} onMoveCategory={moveCategory} onRestoreRevision={restoreRevision}
@@ -1268,6 +1285,7 @@ function ProductDetailModal({ product, settings, language, onClose }: { product:
 
 type AdminProps = {
   categories: Category[]; products: Product[]; settings: MenuSettings; settingsDraft: MenuSettings; setSettingsDraft: (v: MenuSettings) => void; revisions: Revision[];
+  session: AdminUser | null; onUpdateAdminProfile: (email: string, displayName: string, currentPassword: string) => Promise<void>; onChangeAdminPassword: (currentPassword: string, newPassword: string) => Promise<void>; onCreateAdmin: (email: string, displayName: string, password: string) => Promise<void>;
   activeTab: 'overview' | 'products' | 'categories' | 'design' | 'settings' | 'history' | 'system';
   setActiveTab: (v: AdminProps['activeTab']) => void; onOpenMenu: () => void; onOpenHome: () => void; onPreview: (draftSettings?: MenuSettings) => void;
   onPublish: () => void; publishBusy: boolean; onAddProduct: () => void;
@@ -1396,7 +1414,10 @@ function AdminScreen(props: AdminProps) {
 
         {activeTab === 'design' && <DesignPanel settings={settingsDraft} setSettings={setSettingsDraft} onSave={() => onSaveSettings(settingsDraft)} onPreview={() => onPreview(settingsDraft)} uploadFont={props.uploadFont}/>}
 
-        {activeTab === 'settings' && <SettingsPanel settings={settingsDraft} setSettings={setSettingsDraft} onSave={() => onSaveSettings(settingsDraft)} uploadImage={props.uploadImage} uploadVideo={props.uploadVideo}/ >}
+        {activeTab === 'settings' && <>
+          <SettingsPanel settings={settingsDraft} setSettings={setSettingsDraft} onSave={() => onSaveSettings(settingsDraft)} uploadImage={props.uploadImage} uploadVideo={props.uploadVideo}/>
+          <AccountSettingsPanel session={props.session} onUpdateProfile={props.onUpdateAdminProfile} onChangePassword={props.onChangeAdminPassword} onCreateAdmin={props.onCreateAdmin}/>
+        </>}
 
         {activeTab === 'history' && <section className="panel-card history-panel"><div className="panel-heading"><div><h2>نسخه‌های منتشرشده</h2><p>تاریخچه انتشار منو برای بررسی تغییرات</p></div><History size={19}/></div>{revisions.length === 0 ? <div className="empty-inline">هنوز نسخه‌ای منتشر نشده است.</div> : <div className="history-list">{revisions.map((revision, index) => <div className="history-item" key={revision.id}><div className="history-marker">{index === 0 ? <Check size={15}/> : <Clock3 size={15}/>}</div><div className="history-details"><strong>نسخه {revision.version_label}</strong><span>{revision.summary || 'انتشار منو'}</span><small>{new Date(revision.published_at).toLocaleString('fa-IR')}</small></div>{index === 0 && <span className="current-version">نسخه فعلی</span>}<button className="btn btn-light btn-small" onClick={() => onRestoreRevision(revision)}><RotateCcw size={13}/> بارگذاری پیش‌نویس</button></div>)}</div>}</section>}
 
@@ -1929,6 +1950,105 @@ function SettingsPanel({ settings, setSettings, onSave, uploadImage, uploadVideo
     </section>
     <aside className="panel-card settings-side-card"><div className="settings-side-icon"><Languages size={21}/></div><h3>منوی دوزبانه</h3><p>برای هر محصول و دسته‌بندی، نام و توضیحات فارسی و انگلیسی تعریف کن. مشتری می‌تواند زبان منو را تغییر دهد.</p><div className="language-preview"><span>فارسی</span><span className="language-line"/><span>ENGLISH</span></div><div className="qr-settings"><QRCodeSVG value={`${window.location.origin}${window.location.pathname}#/menu`} size={126} bgColor="#faf9f6" fgColor="#292923" includeMargin/><div><strong>QR Code منو</strong><small>این کد را چاپ کن و روی میزها قرار بده.</small><button type="button" className="text-button" onClick={() => downloadQrSvg()}><Download size={13}/> دریافت QR</button></div></div><div className="settings-side-icon second"><ShieldCheck size={21}/></div><h3>مدیریت امن</h3><p>ورود مدیر با Session امن سمت سرور انجام می‌شود و هر عملیات مدیریتی در PHP API مجوزسنجی می‌شود.</p></aside>
   </div>
+}
+
+function AccountSettingsPanel({ session, onUpdateProfile, onChangePassword, onCreateAdmin }: {
+  session: AdminUser | null
+  onUpdateProfile: (email: string, displayName: string, currentPassword: string) => Promise<void>
+  onChangePassword: (currentPassword: string, newPassword: string) => Promise<void>
+  onCreateAdmin: (email: string, displayName: string, password: string) => Promise<void>
+}) {
+  const [email, setEmail] = useState(session?.email || '')
+  const [displayName, setDisplayName] = useState(session?.display_name || '')
+  const [profilePassword, setProfilePassword] = useState('')
+  const [passwordCurrent, setPasswordCurrent] = useState('')
+  const [passwordNext, setPasswordNext] = useState('')
+  const [passwordConfirm, setPasswordConfirm] = useState('')
+  const [newAdminName, setNewAdminName] = useState('')
+  const [newAdminEmail, setNewAdminEmail] = useState('')
+  const [newAdminPassword, setNewAdminPassword] = useState('')
+  const [busy, setBusy] = useState<'profile' | 'password' | 'admin' | ''>('')
+  const [error, setError] = useState('')
+  const [success, setSuccess] = useState('')
+
+  useEffect(() => {
+    setEmail(session?.email || '')
+    setDisplayName(session?.display_name || '')
+  }, [session?.id, session?.email, session?.display_name])
+
+  const submitProfile = async (event: FormEvent) => {
+    event.preventDefault()
+    setBusy('profile'); setError(''); setSuccess('')
+    try {
+      await onUpdateProfile(email.trim(), displayName.trim(), profilePassword)
+      setProfilePassword('')
+      setSuccess('اطلاعات حساب ذخیره شد.')
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'به‌روزرسانی حساب انجام نشد.')
+    } finally { setBusy('') }
+  }
+
+  const submitPassword = async (event: FormEvent) => {
+    event.preventDefault()
+    setBusy('password'); setError(''); setSuccess('')
+    if (passwordNext.length < 12) { setError('رمز جدید باید حداقل ۱۲ کاراکتر باشد.'); setBusy(''); return }
+    if (passwordNext !== passwordConfirm) { setError('تکرار رمز جدید مطابقت ندارد.'); setBusy(''); return }
+    try {
+      await onChangePassword(passwordCurrent, passwordNext)
+      setPasswordCurrent(''); setPasswordNext(''); setPasswordConfirm('')
+      setSuccess('رمز عبور تغییر کرد.')
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'تغییر رمز عبور انجام نشد.')
+    } finally { setBusy('') }
+  }
+
+  const submitAdmin = async (event: FormEvent) => {
+    event.preventDefault()
+    setBusy('admin'); setError(''); setSuccess('')
+    if (newAdminPassword.length < 12) { setError('رمز مدیر جدید باید حداقل ۱۲ کاراکتر باشد.'); setBusy(''); return }
+    try {
+      await onCreateAdmin(newAdminEmail.trim(), newAdminName.trim(), newAdminPassword)
+      setNewAdminName(''); setNewAdminEmail(''); setNewAdminPassword('')
+      setSuccess('حساب مدیر جدید ایجاد شد و می‌تواند وارد پنل شود.')
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'ایجاد مدیر جدید انجام نشد.')
+    } finally { setBusy('') }
+  }
+
+  return <section className="panel-card account-settings-card">
+    <div className="panel-heading"><div><h2>حساب‌های مدیران</h2><p>اطلاعات حساب فعلی، رمز عبور و ایجاد دسترسی مدیر جدید</p></div><ShieldCheck size={19}/></div>
+    <form className="settings-section" onSubmit={submitProfile}>
+      <div className="account-section-heading"><UserRound size={17}/><span>حساب فعلی</span></div>
+      <div className="form-two">
+        <label>نام نمایشی<input value={displayName} onChange={(e) => setDisplayName(e.target.value)} maxLength={160} required/></label>
+        <label>ایمیل ورود<input type="email" dir="ltr" value={email} onChange={(e) => setEmail(e.target.value)} maxLength={190} required autoComplete="email"/></label>
+      </div>
+      <label>رمز فعلی برای تأیید تغییرات<input type="password" dir="ltr" value={profilePassword} onChange={(e) => setProfilePassword(e.target.value)} autoComplete="current-password" required/></label>
+      <div className="account-actions"><small>برای تغییر ایمیل یا نام، رمز فعلی لازم است.</small><button className="btn btn-dark" type="submit" disabled={busy !== ''}>{busy === 'profile' ? 'در حال ذخیره...' : 'ذخیره اطلاعات حساب'} <Check size={15}/></button></div>
+    </form>
+
+    <form className="settings-section" onSubmit={submitPassword}>
+      <div className="account-section-heading"><KeyRound size={17}/><span>تغییر رمز عبور</span></div>
+      <div className="form-two">
+        <label>رمز فعلی<input type="password" dir="ltr" value={passwordCurrent} onChange={(e) => setPasswordCurrent(e.target.value)} autoComplete="current-password" required/></label>
+        <label>رمز جدید<input type="password" dir="ltr" value={passwordNext} onChange={(e) => setPasswordNext(e.target.value)} minLength={12} maxLength={4096} autoComplete="new-password" required/></label>
+      </div>
+      <label>تکرار رمز جدید<input type="password" dir="ltr" value={passwordConfirm} onChange={(e) => setPasswordConfirm(e.target.value)} minLength={12} maxLength={4096} autoComplete="new-password" required/></label>
+      <div className="account-actions"><small>حداقل طول رمز جدید ۱۲ کاراکتر است.</small><button className="btn btn-dark" type="submit" disabled={busy !== ''}>{busy === 'password' ? 'در حال تغییر...' : 'تغییر رمز'} <Check size={15}/></button></div>
+    </form>
+
+    <form className="settings-section" onSubmit={submitAdmin}>
+      <div className="account-section-heading"><UserPlus size={17}/><span>ایجاد مدیر جدید</span></div>
+      <div className="form-two">
+        <label>نام مدیر<input value={newAdminName} onChange={(e) => setNewAdminName(e.target.value)} maxLength={160} required/></label>
+        <label>ایمیل ورود<input type="email" dir="ltr" value={newAdminEmail} onChange={(e) => setNewAdminEmail(e.target.value)} maxLength={190} autoComplete="off" required/></label>
+      </div>
+      <label>رمز اولیه مدیر<input type="password" dir="ltr" value={newAdminPassword} onChange={(e) => setNewAdminPassword(e.target.value)} minLength={12} maxLength={4096} autoComplete="new-password" required/></label>
+      <div className="account-actions"><small>مدیر جدید پس از ایجاد، با همین ایمیل و رمز وارد می‌شود.</small><button className="btn btn-dark" type="submit" disabled={busy !== ''}>{busy === 'admin' ? 'در حال ایجاد...' : 'ایجاد حساب مدیر'} <UserPlus size={15}/></button></div>
+    </form>
+    {error && <div className="error-box account-feedback">{error}</div>}
+    {success && <div className="success-box account-feedback"><CheckCircle2 size={16}/>{success}</div>}
+  </section>
 }
 
 export default App

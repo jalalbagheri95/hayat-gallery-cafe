@@ -1,7 +1,7 @@
 # سیستم Release، Update، Rollback و Backup
 
 > وضعیت: پیش‌نویس طراحی برای تأیید پیش از شروع Sprintها
-> مبنای طراحی: الگوی عملیاتی استفاده‌شده در j-block.ir، تطبیق‌یافته با PHP/MariaDB و استقرار در `public_html`
+> مبنای طراحی: الگوی عملیاتی استفاده‌شده در j-block.ir، تطبیق‌یافته با PHP و MariaDB/MySQL و استقرار در `public_html`
 
 ## ۱. اهداف و مرزبندی
 
@@ -9,7 +9,7 @@
 
 1. **Release:** ساخت و انتشار بسته قابل نصب از مخزن.
 2. **Update/Rollback:** نصب نسخه جدید برنامه از پنل مدیر و بازگشت به نسخه قبل در صورت شکست.
-3. **Full Backup/Restore:** تهیه و دریافت بک‌آپ کامل فایل‌های برنامه، Media و MariaDB و بازگردانی آن.
+3. **Full Backup/Restore:** تهیه و دریافت بک‌آپ کامل فایل‌های برنامه، Media و دیتابیس و بازگردانی آن.
 
 این گردش‌ها با انتشار محتوای کافه (Draft → Published) یکی نیستند. انتشار منو نباید Release نصب کند و Update برنامه نباید Draft، تنظیمات، Revisionها یا Media را پاک یا جایگزین کند.
 
@@ -143,7 +143,7 @@ Check Release
 Verify Manifest Signature + ZIP SHA-256
    │
    ▼
-Check PHP / MariaDB / Schema Compatibility
+Check PHP / Database Engine + Version / Schema Compatibility
    │
    ▼
 Acquire Update Lock + Maintenance Mode
@@ -172,7 +172,7 @@ Health checks and smoke tests
 
 1. Check فقط اطلاعات Release را می‌خواند و هیچ تغییری روی هاست ایجاد نمی‌کند.
 2. مدیر نسخه، Change Log و پیش‌نیازها را می‌بیند و نصب را صریحاً آغاز می‌کند.
-3. امضا، Hash، نسخه PHP/MariaDB و بازه سازگاری Schema در سرور بررسی می‌شوند؛ بررسی مرورگر کافی نیست.
+3. امضا، Hash، نسخه PHP، نوع و نسخه دیتابیس و بازه سازگاری Schema در سرور بررسی می‌شوند؛ بررسی مرورگر کافی نیست.
 4. یک Lock اتمیک در فایل محافظت‌شده و/یا `system_state` ایجاد می‌شود. اجرای هم‌زمان Update یا Restore رد می‌شود.
 5. Maintenance Mode فعال می‌شود و درخواست‌های تغییردهنده متوقف می‌شوند.
 6. Backup کامل پیش از Update گرفته و سلامت آن بررسی می‌شود.
@@ -312,7 +312,7 @@ Restore از بسته ناسازگار یا ناقص نباید شروع شود.
 
 - نسخه فعلی برنامه و Schema.
 - نسخه جدید موجود، تاریخ و Change Log.
-- سازگاری PHP/MariaDB و وضعیت Health Check.
+- سازگاری PHP و MariaDB/MySQL و وضعیت Health Check.
 
 ### Update
 
@@ -390,3 +390,10 @@ Restore از بسته ناسازگار یا ناقص نباید شروع شود.
 - Restore پس از اعتبارسنجی و Backup از وضعیت فعلی انجام شود.
 - نسخه‌های قدیمی و Backupهای لازم برای Rollback طبق سیاست نگهداری حفظ شوند.
 - عملیات محتوا، Update نرم‌افزار و Backup/Restore از یکدیگر مستقل بمانند.
+
+## پیوست سازگاری دیتابیس
+
+- موتورهای پشتیبانی‌شده: MariaDB 10.6+ و MySQL 8.0.16+.
+- Backup و Restore فقط روی همان Engine پشتیبانی می‌شود؛ Restore بین MariaDB و MySQL تضمین نشده و رد می‌شود.
+- در MySQL با Binary Logging فعال، مقدار سراسری `log_bin_trust_function_creators` باید `1` باشد تا Migrationهای دارای Trigger اجرا شوند. Web Installer این پیش‌نیاز را پیش از اجرای Migration بررسی می‌کند.
+- کاربر دیتابیس باید مجوزهای DDL و ساخت Trigger روی دیتابیس برنامه را داشته باشد.

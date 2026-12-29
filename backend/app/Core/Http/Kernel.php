@@ -29,6 +29,7 @@ final class Kernel
     {
         try {
             $this->assertNotInMaintenance($request);
+            $this->assertCurrentAdministratorSession($request);
             $response = $this->router->dispatch($request);
         } catch (HttpException $error) {
             $response = Response::json([
@@ -57,6 +58,43 @@ final class Kernel
         return $response->withHeaders(SecurityHeaders::forCurrentRequest());
     }
 
+    private function assertCurrentAdministratorSession(Request $request): void
+    {
+        $protectedAuthPaths = [
+            '/api/v1/auth/me',
+            '/api/v1/auth/password',
+            '/api/v1/auth/profile',
+            '/api/v1/auth/admins',
+        ];
+        if (!str_starts_with($request->path, '/api/v1/admin/') && !in_array($request->path, $protectedAuthPaths, true)) {
+            return;
+        }
+
+        $sessions = new \Hayat\Core\Security\SessionManager($this->config);
+        $adminId = $sessions->adminId();
+        if ($adminId === null) {
+            throw new HttpException(401, 'authentication_required', 'Administrator authentication is required.');
+        }
+
+        try {
+            $connection = DatabaseConnection::connect($this->config);
+            $statement = $connection->prepare('SELECT is_active, password_changed_at FROM admin_users WHERE id = :id LIMIT 1');
+            $statement->execute(['id' => $adminId]);
+            $admin = $statement->fetch();
+        } catch (\Throwable) {
+            throw new HttpException(503, 'database_unavailable', 'The application database is not available.');
+        }
+
+        $storedPasswordChangedAt = is_array($admin) && is_string($admin['password_changed_at'] ?? null)
+            ? $admin['password_changed_at']
+            : null;
+        if (!is_array($admin) || (int) ($admin['is_active'] ?? 0) !== 1
+            || $storedPasswordChangedAt !== $sessions->passwordChangedAt()
+        ) {
+            throw new HttpException(401, 'authentication_required', 'This administrator session is no longer valid. Sign in again.');
+        }
+    }
+
     private function assertNotInMaintenance(Request $request): void
     {
         if (!in_array(strtoupper($request->method), ['POST', 'PUT', 'PATCH', 'DELETE'], true)
@@ -83,6 +121,8 @@ final class Kernel
         $this->router->get('/api/v1/auth/me', [$auth, 'me']);
         $this->router->post('/api/v1/auth/logout', [$auth, 'logout']);
         $this->router->post('/api/v1/auth/password', [$auth, 'changePassword']);
+        $this->router->post('/api/v1/auth/profile', [$auth, 'updateProfile']);
+        $this->router->post('/api/v1/auth/admins', [$auth, 'createAdmin']);
 
         $menu = new MenuController($this->config);
         $this->router->get('/api/v1/menu', [$menu, 'publicMenu']);

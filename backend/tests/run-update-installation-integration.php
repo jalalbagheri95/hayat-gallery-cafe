@@ -50,6 +50,13 @@ $removeTree = static function (string $directory) use (&$removeTree): void {
     }
     @rmdir($directory);
 };
+$versionParts = explode('.', $releaseVersion);
+if (count($versionParts) !== 3 || !ctype_digit($versionParts[0]) || !ctype_digit($versionParts[1]) || !ctype_digit($versionParts[2]) || (int) $versionParts[2] < 1) {
+    throw new RuntimeException('Update integration tests require a stable patch release version.');
+}
+$previousVersion = $versionParts[0] . '.' . $versionParts[1] . '.' . ((int) $versionParts[2] - 1);
+$connection->prepare('UPDATE system_state SET app_version = :version WHERE id = 1')->execute(['version' => $previousVersion]);
+$connection->prepare("UPDATE system_releases SET version = :version WHERE source = 'initial'")->execute(['version' => $previousVersion]);
 $initialReleaseId = (int) $connection->query('SELECT id FROM system_releases ORDER BY id LIMIT 1')->fetchColumn();
 $originalVersion = (string) $connection->query('SELECT app_version FROM system_state WHERE id = 1')->fetchColumn();
 $createdUpdateIds = [];
@@ -81,7 +88,7 @@ try {
         }
     }
 
-    $releaseDirectory = $storage . '/releases/1.2.4';
+    $releaseDirectory = $storage . '/releases/' . $releaseVersion;
     if (!mkdir($releaseDirectory, 0700, true) && !is_dir($releaseDirectory)) throw new RuntimeException('Could not create the staged release directory.');
     $updateFileName = basename($updatePackage);
     $stagedArchive = $releaseDirectory . '/' . $updateFileName;
@@ -97,7 +104,7 @@ try {
     $manifest = [
         'manifest_version' => 1,
         'product' => 'hayat-gallery-cafe',
-        'version' => '1.2.4',
+        'version' => $releaseVersion,
         'commit' => str_repeat('a', 40),
         'built_at' => gmdate('c'),
         'min_php' => '8.3.0',
@@ -108,13 +115,13 @@ try {
         'schema_target' => 8,
         'update_archive' => [
             'file' => $updateFileName,
-            'url' => 'https://github.com/example/hayat-gallery-cafe/releases/download/v1.2.4/' . $updateFileName,
+            'url' => 'https://github.com/example/hayat-gallery-cafe/releases/download/v' . $releaseVersion . '/' . $updateFileName,
             'sha256' => $updateHash,
             'size' => $updateSize,
         ],
         'install_archive' => [
             'file' => basename($installPackage),
-            'url' => 'https://github.com/example/hayat-gallery-cafe/releases/download/v1.2.4/' . basename($installPackage),
+            'url' => 'https://github.com/example/hayat-gallery-cafe/releases/download/v' . $releaseVersion . '/' . basename($installPackage),
             'sha256' => $installHash,
             'size' => $installSize,
         ],
@@ -150,32 +157,35 @@ try {
     $repository = new UpdateRepository($connection);
     $updateId = $repository->createCheck($manifest, $rawManifest, $signature, 'checked', null);
     $createdUpdateIds[] = $updateId;
-    $relativePath = '1.2.4/' . $updateFileName;
+    $relativePath = $releaseVersion . '/' . $updateFileName;
     $repository->markStaged($updateId, $relativePath, $manifest['update_archive']);
     $service = new UpdateService($config, $connection, null);
 
     $installed = $service->install($updateId);
-    $assert($installed['status'] === 'installed' && $installed['version'] === '1.2.4', 'A verified staged release should install successfully.');
-    $assert((string) $connection->query('SELECT app_version FROM system_state WHERE id = 1')->fetchColumn() === '1.2.4', 'Successful update should set the installed application version.');
-    $assert((int) $connection->query("SELECT COUNT(*) FROM system_releases WHERE version = '1.2.4' AND source = 'update'")->fetchColumn() === 1, 'Successful update should create a release history entry with its pre-update backup.');
+    $assert($installed['status'] === 'installed' && $installed['version'] === $releaseVersion, 'A verified staged release should install successfully.');
+    $assert((string) $connection->query('SELECT app_version FROM system_state WHERE id = 1')->fetchColumn() === $releaseVersion, 'Successful update should set the installed application version.');
+    $releaseCount = $connection->prepare("SELECT COUNT(*) FROM system_releases WHERE version = :version AND source = 'update'");
+    $releaseCount->execute(['version' => $releaseVersion]);
+    $assert((int) $releaseCount->fetchColumn() === 1, 'Successful update should create a release history entry with its pre-update backup.');
     $assert((string) $connection->query('SELECT status FROM system_updates WHERE id = ' . $updateId)->fetchColumn() === 'installed', 'Successful update should finalize its update history record.');
 
     $initialRollback = $service->rollback($initialReleaseId);
     $assert($initialRollback['status'] === 'rolled_back' && $initialRollback['version'] === $originalVersion, 'Rollback should restore the previous release version.');
     $assert((string) $connection->query('SELECT app_version FROM system_state WHERE id = 1')->fetchColumn() === $originalVersion, 'Rollback should restore the previous application version.');
-    $assert((int) $connection->query("SELECT COUNT(*) FROM system_releases WHERE version = '1.2.4' AND source = 'update'")->fetchColumn() === 1, 'Rollback must preserve the release history of the version it replaced.');
+    $releaseCount->execute(['version' => $releaseVersion]);
+    $assert((int) $releaseCount->fetchColumn() === 1, 'Rollback must preserve the release history of the version it replaced.');
     $assert((int) $connection->query("SELECT COUNT(*) FROM system_releases WHERE source = 'rollback'")->fetchColumn() === 1, 'Rollback should append a separate rollback history entry.');
     $assert((string) $connection->query('SELECT status FROM system_updates WHERE id = ' . $updateId)->fetchColumn() === 'rolled_back', 'Rollback should retain and update the original update history record.');
 
     $releaseHistory = $service->releases();
     $installedRelease = null;
     foreach ($releaseHistory as $release) {
-        if ($release['version'] === '1.2.4' && $release['source'] === 'update') $installedRelease = $release;
+        if ($release['version'] === $releaseVersion && $release['source'] === 'update') $installedRelease = $release;
     }
     $assert(is_array($installedRelease) && $installedRelease['rollback_available'] === true, 'Release history should retain a rollback path to the version installed before rollback.');
     $forwardRollback = $service->rollback((int) $installedRelease['id']);
-    $assert($forwardRollback['status'] === 'rolled_back' && $forwardRollback['version'] === '1.2.4', 'A retained safety snapshot should allow restoring the previously installed release.');
-    $assert((string) $connection->query('SELECT app_version FROM system_state WHERE id = 1')->fetchColumn() === '1.2.4', 'A second rollback should restore the selected historical version.');
+    $assert($forwardRollback['status'] === 'rolled_back' && $forwardRollback['version'] === $releaseVersion, 'A retained safety snapshot should allow restoring the previously installed release.');
+    $assert((string) $connection->query('SELECT app_version FROM system_state WHERE id = 1')->fetchColumn() === $releaseVersion, 'A second rollback should restore the selected historical version.');
     $assert((int) $connection->query("SELECT COUNT(*) FROM system_releases WHERE source = 'rollback'")->fetchColumn() === 2, 'Each rollback should append a separate release history entry.');
     $assert((int) $connection->query('SELECT COUNT(*) FROM backup_records WHERE status = \'ready\'')->fetchColumn() >= 2, 'Rollback should retain the internal snapshots needed for future recovery.');
 } finally {
