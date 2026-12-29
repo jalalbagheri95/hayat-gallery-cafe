@@ -68,6 +68,8 @@ $assertSame('present', $jsonResponse->headers['X-Test'], 'Response should suppor
 $testConfig = new Config(['app' => ['debug' => true], 'database' => ['host' => 'localhost']]);
 $assertSame(true, $testConfig->get('app.debug'), 'Config should resolve nested values');
 $assertSame('fallback', $testConfig->get('app.missing', 'fallback'), 'Config should return defaults for missing keys');
+$releaseConfig = Config::load(dirname(__DIR__) . '/config');
+$assertSame('1.2.5', $releaseConfig->get('app.version'), 'The default application configuration should match the 1.2.5 release.');
 
 $loggerTestDirectory = sys_get_temp_dir() . '/hayat-logger-test-' . bin2hex(random_bytes(6));
 $loggerTestConfig = new Config([
