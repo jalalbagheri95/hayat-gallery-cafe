@@ -4,12 +4,13 @@ declare(strict_types=1);
 
 namespace Hayat\Modules\Backup\Infrastructure;
 
+use Hayat\Core\Database\DatabasePlatform;
 use PDO;
 use RuntimeException;
 
 final class BackupDatabaseExporter
 {
-    /** @return array{table_count: int, row_count: int} */
+    /** @return array{table_count: int, row_count: int, database: array{engine: string, version: string, server_version: string, version_comment: string}} */
     public function export(PDO $connection, string $targetDirectory): array
     {
         if (!is_dir($targetDirectory) && !mkdir($targetDirectory, 0700, true) && !is_dir($targetDirectory)) {
@@ -23,6 +24,7 @@ final class BackupDatabaseExporter
         $connection->exec('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
         $connection->exec('START TRANSACTION WITH CONSISTENT SNAPSHOT');
         try {
+            $database = DatabasePlatform::detect($connection)->toArray();
             $tables = [];
             $views = [];
             $triggers = [];
@@ -90,12 +92,12 @@ final class BackupDatabaseExporter
                 ];
             }
 
-            $schema = ['format_version' => 1, 'tables' => $tables, 'views' => $views, 'triggers' => $triggers];
+            $schema = ['format_version' => 1, 'database' => $database, 'tables' => $tables, 'views' => $views, 'triggers' => $triggers];
             $schemaPath = $targetDirectory . DIRECTORY_SEPARATOR . 'schema.json';
             $this->writeFile($schemaPath, json_encode($schema, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n");
             $connection->commit();
 
-            return ['table_count' => count($tables), 'row_count' => $rowCount];
+            return ['table_count' => count($tables), 'row_count' => $rowCount, 'database' => $database];
         } catch (\Throwable $error) {
             if ($connection->inTransaction()) $connection->rollBack();
             throw $error;
@@ -115,7 +117,7 @@ final class BackupDatabaseExporter
                 return rtrim($sql, ";\r\n\t ");
             }
         }
-        throw new RuntimeException(sprintf('The CREATE statement for %s was not returned by MariaDB.', $name));
+        throw new RuntimeException(sprintf('The CREATE statement for %s was not returned by the database server.', $name));
     }
 
     private function assertIdentifier(string $identifier): void

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hayat\Modules\Updater\Infrastructure;
 
+use Hayat\Core\Database\DatabasePlatform;
 use PDO;
 
 final class UpdateRepository
@@ -12,18 +13,22 @@ final class UpdateRepository
     {
     }
 
-    /** @return array{app_version: string, schema_version: int, draft_version: int, database_version: string} */
+    /** @return array{app_version: string, schema_version: int, draft_version: int, database_engine: string, database_version: string, database_server_version: string, database_version_comment: string} */
     public function systemState(): array
     {
         $row = $this->connection->query('SELECT app_version, schema_version, draft_version FROM system_state WHERE id = 1')->fetch();
         if (!is_array($row)) {
             throw new \RuntimeException('System state is not initialized.');
         }
+        $database = DatabasePlatform::detect($this->connection);
         return [
             'app_version' => (string) $row['app_version'],
             'schema_version' => (int) $row['schema_version'],
             'draft_version' => (int) $row['draft_version'],
-            'database_version' => (string) $this->connection->query('SELECT VERSION()')->fetchColumn(),
+            'database_engine' => $database->engine,
+            'database_version' => $database->version,
+            'database_server_version' => $database->serverVersion,
+            'database_version_comment' => $database->versionComment,
         ];
     }
 

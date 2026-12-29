@@ -55,7 +55,7 @@ final class MigrationRunner
                     throw new \RuntimeException(sprintf('Migration must return an instance of %s.', MigrationInterface::class));
                 }
 
-                // MariaDB DDL may implicitly commit. A failed migration is recorded
+                // MySQL-family DDL may implicitly commit. A failed migration is recorded
                 // and intentionally blocks automatic retries until it is reviewed.
                 $migration->up($this->connection);
                 $this->markApplied($name);

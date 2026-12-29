@@ -249,6 +249,7 @@ export type SystemStatus = {
   schema_version: number
   draft_version: number
   php_version: string
+  database_engine: 'mariadb' | 'mysql'
   database_version: string
   release_channel: string
   update_installation_ready: boolean
@@ -282,8 +283,10 @@ export type UpdateCheck = {
   target_schema: number
   php_version: string
   min_php: string
+  database_engine: 'mariadb' | 'mysql'
   database_version: string
   min_mariadb: string
+  min_mysql: string | null
   update_available: boolean
   compatible: boolean
   reasons: string[]

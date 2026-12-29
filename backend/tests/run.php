@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 use Hayat\Core\Config\Config;
 use Hayat\Core\Database\DatabaseConnection;
+use Hayat\Core\Database\DatabaseCompatibility;
+use Hayat\Core\Database\DatabasePlatform;
 use Hayat\Core\Database\MigrationInterface;
 use Hayat\Core\Http\HttpException;
 use Hayat\Core\Http\Kernel;
@@ -66,6 +68,26 @@ $testConfig = new Config(['app' => ['debug' => true], 'database' => ['host' => '
 $assertSame(true, $testConfig->get('app.debug'), 'Config should resolve nested values');
 $assertSame('fallback', $testConfig->get('app.missing', 'fallback'), 'Config should return defaults for missing keys');
 
+$mariaDbPlatform = DatabasePlatform::fromServerInfo('5.5.5-10.6.18-MariaDB-1:10.6.18+maria~ubu2204', 'MariaDB Server');
+$assertSame('mariadb', $mariaDbPlatform->engine, 'Database platform detection should identify MariaDB from its server metadata');
+$assertSame('10.6.18', $mariaDbPlatform->version, 'Database platform detection should skip the MariaDB compatibility version prefix');
+$mysqlPlatform = DatabasePlatform::fromServerInfo('8.0.34', 'MySQL Community Server - GPL');
+$assertSame('mysql', $mysqlPlatform->engine, 'Database platform detection should identify MySQL from its server metadata');
+$assertSame('8.0.34', $mysqlPlatform->version, 'Database platform detection should normalize the MySQL server version');
+$unknownDatabaseRejected = false;
+try {
+    DatabasePlatform::fromServerInfo('8.0.34', 'Percona Server (GPL)');
+} catch (RuntimeException) {
+    $unknownDatabaseRejected = true;
+}
+$assertTrue($unknownDatabaseRejected, 'Database platform detection should reject database engines outside the supported list');
+$dualDatabaseRequirements = ['min_mariadb' => '10.6.0', 'min_mysql' => '8.0.16'];
+$assertSame([], DatabaseCompatibility::reasons('mariadb', '10.6.18', $dualDatabaseRequirements), 'MariaDB at the supported minimum should pass release compatibility');
+$assertSame([], DatabaseCompatibility::reasons('mysql', '8.0.34', $dualDatabaseRequirements), 'MySQL at the supported minimum should pass release compatibility');
+$assertTrue(DatabaseCompatibility::reasons('mysql', '8.0.15', $dualDatabaseRequirements) !== [], 'MySQL below the supported minimum should fail release compatibility');
+$assertTrue(DatabaseCompatibility::reasons('mysql', '8.0.34', ['min_mariadb' => '10.6.0']) !== [], 'A legacy MariaDB-only release must not be treated as MySQL-compatible');
+$assertTrue(DatabaseCompatibility::reasons('unknown', '1.0.0', $dualDatabaseRequirements) !== [], 'An unsupported database engine must fail release compatibility');
+
 try {
     DatabaseConnection::connect(new Config(['database' => ['host' => '127.0.0.1', 'name' => '', 'username' => '']]));
     throw new RuntimeException('Database connection should reject missing database name.');
@@ -118,6 +140,7 @@ $releaseManifest = [
     'built_at' => '2026-12-28T00:00:00Z',
     'min_php' => '8.3.0',
     'min_mariadb' => '10.6.0',
+    'min_mysql' => '8.0.16',
     'schema_min' => 6,
     'schema_max' => 7,
     'schema_target' => 7,
@@ -131,6 +154,26 @@ $releaseHttp = new ReleaseHttpClient($releaseConfig);
 $releaseVerifier = new ReleaseManifestVerifier($releaseConfig, $releaseHttp);
 $verifiedManifest = $releaseVerifier->verify($releaseManifestRaw, $releaseSignature);
 $assertSame('1.2.4', $verifiedManifest['version'], 'The verifier should accept a manifest signed by the trusted key.');
+$assertSame('8.0.16', $verifiedManifest['min_mysql'], 'The verifier should retain the minimum MySQL version from a dual-engine manifest.');
+$legacyManifest = $releaseManifest;
+unset($legacyManifest['min_mysql']);
+$legacyManifestRaw = json_encode($legacyManifest, JSON_THROW_ON_ERROR);
+$legacyManifestSignature = '';
+$assertTrue(openssl_sign($legacyManifestRaw, $legacyManifestSignature, $releaseKey, OPENSSL_ALGO_SHA256), 'The legacy test manifest should be signed.');
+$legacyVerifiedManifest = $releaseVerifier->verify($legacyManifestRaw, $legacyManifestSignature);
+$assertTrue(!isset($legacyVerifiedManifest['min_mysql']), 'The verifier should continue accepting legacy MariaDB-only release manifests.');
+$invalidMinimumManifest = $releaseManifest;
+$invalidMinimumManifest['min_mysql'] = 'mysql-latest';
+$invalidMinimumRaw = json_encode($invalidMinimumManifest, JSON_THROW_ON_ERROR);
+$invalidMinimumSignature = '';
+$assertTrue(openssl_sign($invalidMinimumRaw, $invalidMinimumSignature, $releaseKey, OPENSSL_ALGO_SHA256), 'The invalid-minimum test manifest should be signed.');
+$invalidMinimumRejected = false;
+try {
+    $releaseVerifier->verify($invalidMinimumRaw, $invalidMinimumSignature);
+} catch (HttpException $error) {
+    $invalidMinimumRejected = $error->errorCode === 'release_manifest_invalid';
+}
+$assertTrue($invalidMinimumRejected, 'The verifier should reject an invalid minimum MySQL version.');
 $invalidSignatureRejected = false;
 try {
     $releaseVerifier->verify($releaseManifestRaw, str_repeat('x', strlen($releaseSignature)));

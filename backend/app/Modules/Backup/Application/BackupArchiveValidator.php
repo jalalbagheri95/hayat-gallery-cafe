@@ -87,6 +87,12 @@ final class BackupArchiveValidator
                 || !is_int($manifest['schema_version'] ?? null) || $manifest['schema_version'] < 8
                 || !is_string($manifest['app_version'] ?? null)
                 || !preg_match('/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/', $manifest['app_version'])
+                || (isset($manifest['database']) && (!is_array($manifest['database'])
+                    || !in_array($manifest['database']['engine'] ?? null, ['mariadb', 'mysql'], true)
+                    || !is_string($manifest['database']['version'] ?? null)
+                    || !preg_match('/^\d+\.\d+\.\d+$/', $manifest['database']['version'])
+                    || !is_string($manifest['database']['server_version'] ?? null)
+                    || !is_string($manifest['database']['version_comment'] ?? null)))
             ) {
                 throw new RuntimeException('The backup manifest is missing required metadata.');
             }

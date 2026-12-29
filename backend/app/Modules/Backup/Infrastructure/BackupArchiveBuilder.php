@@ -13,7 +13,7 @@ final class BackupArchiveBuilder
     {
     }
 
-    /** @param array{table_count: int, row_count: int} $databaseStats @return array{file_count: int, table_count: int, manifest: array<string, mixed>} */
+    /** @param array{table_count: int, row_count: int, database: array{engine: string, version: string, server_version: string, version_comment: string}} $databaseStats @return array{file_count: int, table_count: int, manifest: array<string, mixed>} */
     public function build(
         string $applicationRoot,
         string $databaseDirectory,
@@ -41,6 +41,7 @@ final class BackupArchiveBuilder
             'created_at' => gmdate('Y-m-d\TH:i:s\Z'),
             'app_version' => $appVersion,
             'schema_version' => $schemaVersion,
+            'database' => $databaseStats['database'],
             'file_count' => count($files),
             'table_count' => $databaseStats['table_count'],
             'row_count' => $databaseStats['row_count'],

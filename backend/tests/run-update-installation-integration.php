@@ -102,6 +102,7 @@ try {
         'built_at' => gmdate('c'),
         'min_php' => '8.3.0',
         'min_mariadb' => '10.6.0',
+        'min_mysql' => '8.0.16',
         'schema_min' => 8,
         'schema_max' => 8,
         'schema_target' => 8,

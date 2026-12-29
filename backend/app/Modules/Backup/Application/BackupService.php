@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hayat\Modules\Backup\Application;
 
 use Hayat\Core\Config\Config;
+use Hayat\Core\Database\DatabasePlatform;
 use Hayat\Core\Http\HttpException;
 use Hayat\Modules\Backup\Infrastructure\BackupArchiveBuilder;
 use Hayat\Modules\Backup\Infrastructure\BackupDatabaseExporter;
@@ -360,6 +361,19 @@ final class BackupService
     private function restoreZip(string $zipPath, string $extractionDirectory, bool $preserveConfig): array
     {
         $manifest = $this->validator->validate($zipPath);
+        $currentDatabase = DatabasePlatform::detect($this->connection);
+        $sourceDatabase = $manifest['database'] ?? null;
+        if (!is_array($sourceDatabase)) {
+            if ($currentDatabase->engine !== 'mariadb') {
+                throw new HttpException(409, 'backup_database_engine_unknown', 'This legacy backup does not identify its database engine and cannot be safely restored to MySQL.');
+            }
+        } elseif (($sourceDatabase['engine'] ?? null) !== $currentDatabase->engine) {
+            throw new HttpException(409, 'backup_database_engine_mismatch', sprintf(
+                'This backup was created on %s and cannot be restored to %s. Restore it to the same database engine.',
+                (string) ($sourceDatabase['engine'] ?? 'an unknown database engine'),
+                $currentDatabase->engine,
+            ));
+        }
         if (!mkdir($extractionDirectory, 0700, true) && !is_dir($extractionDirectory)) {
             throw new RuntimeException('Could not create the backup extraction directory.');
         }
@@ -370,6 +384,31 @@ final class BackupService
         $zip->close();
 
         $appRoot = $this->config->requireString('paths.app_root');
+        $databaseSchemaPath = $extractionDirectory . DIRECTORY_SEPARATOR . 'database' . DIRECTORY_SEPARATOR . 'schema.json';
+        $databaseSchemaRaw = @file_get_contents($databaseSchemaPath);
+        if (!is_string($databaseSchemaRaw)) throw new RuntimeException('The backup database schema metadata is missing.');
+        try {
+            $databaseSchema = json_decode($databaseSchemaRaw, true, 64, JSON_THROW_ON_ERROR);
+        } catch (\JsonException) {
+            throw new RuntimeException('The backup database schema metadata is invalid.');
+        }
+        if (!is_array($databaseSchema)) throw new RuntimeException('The backup database schema metadata is invalid.');
+        $schemaDatabase = $databaseSchema['database'] ?? null;
+        if (is_array($sourceDatabase)) {
+            if (!is_array($schemaDatabase)
+                || ($schemaDatabase['engine'] ?? null) !== $sourceDatabase['engine']
+                || ($schemaDatabase['version'] ?? null) !== $sourceDatabase['version']
+            ) {
+                throw new HttpException(409, 'backup_database_metadata_mismatch', 'The backup database engine metadata does not match its archive manifest.');
+            }
+        } elseif (is_array($schemaDatabase)) {
+            if (($schemaDatabase['engine'] ?? null) !== $currentDatabase->engine) {
+                throw new HttpException(409, 'backup_database_engine_mismatch', 'The backup database engine does not match the current server.');
+            }
+        } elseif ($currentDatabase->engine !== 'mariadb') {
+            throw new HttpException(409, 'backup_database_engine_unknown', 'This legacy backup does not identify its database engine and cannot be safely restored to MySQL.');
+        }
+
         foreach ($manifest['files'] as $file) {
             $relative = (string) $file['path'];
             if ($preserveConfig && in_array($relative, ['config/local.php', 'config/backup-key.php'], true) && is_file($appRoot . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $relative))) {

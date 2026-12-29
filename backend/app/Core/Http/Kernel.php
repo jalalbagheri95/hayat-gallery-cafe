@@ -6,6 +6,7 @@ namespace Hayat\Core\Http;
 
 use Hayat\Core\Config\Config;
 use Hayat\Core\Database\DatabaseConnection;
+use Hayat\Core\Database\DatabasePlatform;
 use Hayat\Core\Security\SecurityHeaders;
 use Hayat\Modules\Auth\Http\AuthController;
 use Hayat\Modules\Backup\Http\BackupController;
@@ -135,6 +136,7 @@ final class Kernel
                 if (!is_array($state)) {
                     throw new \RuntimeException('System state is not initialized.');
                 }
+                $database = DatabasePlatform::detect($connection);
             } catch (\Throwable) {
                 throw new HttpException(503, 'database_unavailable', 'The application database is not available.');
             }
@@ -146,6 +148,10 @@ final class Kernel
                     'version' => (string) $state['app_version'],
                     'schema_version' => (int) $state['schema_version'],
                     'php' => PHP_VERSION,
+                    'database' => [
+                        'engine' => $database->engine,
+                        'version' => $database->version,
+                    ],
                 ],
                 'meta' => ['request_id' => $this->requestId()],
                 'error' => null,

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hayat\Modules\Backup\Infrastructure;
 
+use Hayat\Core\Database\DatabasePlatform;
 use PDO;
 use RuntimeException;
 
@@ -26,6 +27,28 @@ final class BackupDatabaseImporter
             || !is_array($schema['tables'] ?? null) || !is_array($schema['views'] ?? null) || !is_array($schema['triggers'] ?? null)
         ) {
             throw new RuntimeException('The backup database schema format is not supported.');
+        }
+
+        $currentDatabase = DatabasePlatform::detect($connection);
+        $sourceDatabase = $schema['database'] ?? null;
+        if (!is_array($sourceDatabase)) {
+            if ($currentDatabase->engine !== 'mariadb') {
+                throw new RuntimeException('This legacy backup does not identify its database engine and cannot be safely restored to MySQL.');
+            }
+        } else {
+            if (!in_array($sourceDatabase['engine'] ?? null, ['mariadb', 'mysql'], true)
+                || !is_string($sourceDatabase['version'] ?? null)
+                || !preg_match('/^\d+\.\d+\.\d+$/', $sourceDatabase['version'])
+            ) {
+                throw new RuntimeException('The backup database engine metadata is invalid.');
+            }
+            if ($sourceDatabase['engine'] !== $currentDatabase->engine) {
+                throw new RuntimeException(sprintf(
+                    'This backup was created on %s and cannot be restored to %s. Restore it to the same database engine.',
+                    $sourceDatabase['engine'],
+                    $currentDatabase->engine,
+                ));
+            }
         }
 
         $tables = $schema['tables'];

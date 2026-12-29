@@ -51,6 +51,7 @@ final class ReleaseManifestVerifier
             || !preg_match('/^\d+\.\d+(?:\.\d+)?$/', $manifest['min_php'])
             || !is_string($manifest['min_mariadb'] ?? null)
             || !preg_match('/^\d+\.\d+(?:\.\d+)?$/', $manifest['min_mariadb'])
+            || (isset($manifest['min_mysql']) && (!is_string($manifest['min_mysql']) || !preg_match('/^\d+\.\d+(?:\.\d+)?$/', $manifest['min_mysql'])))
             || !is_int($manifest['schema_min'] ?? null)
             || !is_int($manifest['schema_max'] ?? null)
             || !is_int($manifest['schema_target'] ?? null)

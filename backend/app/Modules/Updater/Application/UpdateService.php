@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hayat\Modules\Updater\Application;
 
 use Hayat\Core\Config\Config;
+use Hayat\Core\Database\DatabaseCompatibility;
 use Hayat\Core\Http\HttpException;
 use Hayat\Modules\Backup\Application\BackupService;
 use Hayat\Modules\Backup\Application\MaintenanceLock;
@@ -32,14 +33,14 @@ final class UpdateService
     public function systemStatus(): array
     {
         $state = $this->repository->systemState();
-        $databaseVersion = preg_match('/^\d+(?:\.\d+){1,2}/', $state['database_version'], $match) ? $match[0] : $state['database_version'];
         return [
             'application' => 'Hayat Gallery Cafe',
             'version' => $state['app_version'],
             'schema_version' => $state['schema_version'],
             'draft_version' => $state['draft_version'],
             'php_version' => PHP_VERSION,
-            'database_version' => $databaseVersion,
+            'database_engine' => $state['database_engine'],
+            'database_version' => $state['database_version'],
             'release_channel' => 'stable',
             'update_installation_ready' => $this->installationReady(),
             'update_installation_note' => $this->installationReady()
@@ -259,14 +260,11 @@ final class UpdateService
         $manifest = $this->verifier->verify($rawManifest, $signature);
         $state = $this->repository->systemState();
 
-        $databaseVersion = preg_match('/^\d+(?:\.\d+){1,2}/', $state['database_version'], $match) ? $match[0] : '0.0.0';
         $reasons = [];
         if (version_compare(PHP_VERSION, (string) $manifest['min_php'], '<')) {
             $reasons[] = 'نسخه PHP هاست پایین‌تر از حداقل موردنیاز Release است.';
         }
-        if (version_compare($databaseVersion, (string) $manifest['min_mariadb'], '<')) {
-            $reasons[] = 'نسخه MariaDB هاست پایین‌تر از حداقل موردنیاز Release است.';
-        }
+        $reasons = array_merge($reasons, DatabaseCompatibility::reasons($state['database_engine'], $state['database_version'], $manifest));
         if ($state['schema_version'] < (int) $manifest['schema_min'] || $state['schema_version'] > (int) $manifest['schema_max']) {
             $reasons[] = 'نسخه Schema دیتابیس در بازه سازگار این Release نیست.';
         }
@@ -286,8 +284,10 @@ final class UpdateService
             'target_schema' => (int) $manifest['schema_target'],
             'php_version' => PHP_VERSION,
             'min_php' => (string) $manifest['min_php'],
-            'database_version' => $databaseVersion,
+            'database_engine' => $state['database_engine'],
+            'database_version' => $state['database_version'],
             'min_mariadb' => (string) $manifest['min_mariadb'],
+            'min_mysql' => is_string($manifest['min_mysql'] ?? null) ? $manifest['min_mysql'] : null,
             'update_available' => $available,
             'compatible' => $compatible,
             'reasons' => $reasons,
@@ -307,9 +307,8 @@ final class UpdateService
     private function assertCompatible(array $manifest): void
     {
         $state = $this->repository->systemState();
-        $databaseVersion = preg_match('/^\d+(?:\.\d+){1,2}/', $state['database_version'], $match) ? $match[0] : '0.0.0';
         if (version_compare(PHP_VERSION, (string) $manifest['min_php'], '<')
-            || version_compare($databaseVersion, (string) $manifest['min_mariadb'], '<')
+            || DatabaseCompatibility::reasons($state['database_engine'], $state['database_version'], $manifest) !== []
             || $state['schema_version'] < (int) $manifest['schema_min']
             || $state['schema_version'] > (int) $manifest['schema_max']
             || $state['schema_version'] > (int) $manifest['schema_target']
