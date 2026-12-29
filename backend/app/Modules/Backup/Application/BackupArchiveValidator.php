@@ -198,7 +198,7 @@ final class BackupArchiveValidator
     private function isAllowedFile(string $path): bool
     {
         if (in_array($path, [
-            '.htaccess', 'index.html', 'README-INSTALL.txt', 'api/.htaccess', 'api/index.php',
+            '.htaccess', 'index.html', 'README-INSTALL.txt', 'install/.htaccess', 'install/index.php', 'api/.htaccess', 'api/index.php',
             'app/.htaccess', 'bin/.htaccess', 'config/.htaccess', 'config/application.example.php',
             'config/release-public.pem', 'database/.htaccess', 'uploads/.htaccess',
         ], true)) return true;

@@ -85,7 +85,7 @@ final class BackupFileCollector
 
     private function isAllowedDirectory(string $path): bool
     {
-        if (in_array($path, ['assets', 'brand', 'fonts', 'api', 'app', 'bin', 'config', 'database', 'uploads'], true)) return true;
+        if (in_array($path, ['assets', 'brand', 'fonts', 'api', 'app', 'bin', 'config', 'database', 'install', 'uploads'], true)) return true;
         if (preg_match('~^(?:assets|brand|fonts|app)/[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*$~', $path) === 1) return true;
         if (preg_match('~^fonts/licenses$~', $path) === 1) return true;
         if (preg_match('~^database/migrations$~', $path) === 1) return true;
@@ -96,7 +96,7 @@ final class BackupFileCollector
     private function isAllowedFile(string $path): bool
     {
         if (in_array($path, [
-            '.htaccess', 'index.html', 'README-INSTALL.txt', 'api/.htaccess', 'api/index.php',
+            '.htaccess', 'index.html', 'README-INSTALL.txt', 'install/.htaccess', 'install/index.php', 'api/.htaccess', 'api/index.php',
             'app/.htaccess', 'bin/.htaccess', 'config/.htaccess', 'config/application.example.php',
             'config/release-public.pem', 'database/.htaccess', 'uploads/.htaccess',
         ], true)) return true;

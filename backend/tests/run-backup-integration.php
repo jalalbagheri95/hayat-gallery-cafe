@@ -98,6 +98,8 @@ try {
     $collector = new BackupFileCollector();
     $collected = $collector->collect($root);
     $collectedPaths = array_column($collected, 'path');
+    $assert(in_array('install/index.php', $collectedPaths, true), 'The full backup must preserve the installed web installer entry point.');
+    $assert(in_array('install/.htaccess', $collectedPaths, true), 'The full backup must preserve installer access restrictions.');
     $assert(!in_array('config/local.php', $collectedPaths, true), 'The full backup must exclude the local configuration file.');
     $assert(!in_array('config/backup-key.php', $collectedPaths, true), 'The full backup must exclude the server machine key.');
     $assert(!array_filter($collectedPaths, static fn (string $path): bool => str_starts_with($path, 'storage/')), 'The full backup must not recursively include private backup storage.');
