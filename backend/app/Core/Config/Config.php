@@ -48,6 +48,10 @@ final class Config
             'paths' => [
                 'app_root' => rtrim(dirname($configDirectory), DIRECTORY_SEPARATOR),
             ],
+            'logging' => [
+                'directory' => rtrim(dirname($configDirectory), DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . 'storage' . DIRECTORY_SEPARATOR . 'logs',
+                'max_file_bytes' => 5242880,
+            ],
             'updater' => [
                 'manifest_url' => 'https://github.com/jalalbagheri95/hayat-gallery-cafe/releases/latest/download/hayat-gallery-cafe.manifest.json',
                 'public_key_path' => rtrim($configDirectory, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . 'release-public.pem',

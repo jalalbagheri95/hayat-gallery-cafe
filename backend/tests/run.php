@@ -12,6 +12,7 @@ use Hayat\Core\Http\Kernel;
 use Hayat\Core\Http\Request;
 use Hayat\Core\Http\Response;
 use Hayat\Core\Http\Router;
+use Hayat\Core\Logging\Logger;
 use Hayat\Core\Security\SessionManager;
 use Hayat\Core\Security\SecurityHeaders;
 use Hayat\Core\Support\Uuid;
@@ -67,6 +68,51 @@ $assertSame('present', $jsonResponse->headers['X-Test'], 'Response should suppor
 $testConfig = new Config(['app' => ['debug' => true], 'database' => ['host' => 'localhost']]);
 $assertSame(true, $testConfig->get('app.debug'), 'Config should resolve nested values');
 $assertSame('fallback', $testConfig->get('app.missing', 'fallback'), 'Config should return defaults for missing keys');
+
+$loggerTestDirectory = sys_get_temp_dir() . '/hayat-logger-test-' . bin2hex(random_bytes(6));
+$loggerTestConfig = new Config([
+    'paths' => ['app_root' => $loggerTestDirectory],
+    'logging' => ['directory' => $loggerTestDirectory . '/logs', 'max_file_bytes' => 262144],
+]);
+Logger::configure($loggerTestConfig);
+Logger::setRequestContext('logger-test-request', 'GET', '/api/v1/test');
+Logger::error('A test error with password=plain-text', [
+    'password' => 'top-secret',
+    'nested' => ['api_token' => 'another-secret', 'safe_value' => 'visible'],
+]);
+$loggerContent = Logger::tail('app.log', 10);
+$assertTrue(str_contains($loggerContent, 'logger-test-request'), 'Application log should include the request ID.');
+$assertTrue(str_contains($loggerContent, '[redacted]'), 'Application log should redact sensitive context and message values.');
+$assertTrue(!str_contains($loggerContent, 'top-secret') && !str_contains($loggerContent, 'another-secret') && !str_contains($loggerContent, 'plain-text'), 'Application log must not retain secret values.');
+$assertTrue(str_contains($loggerContent, 'visible'), 'Application log should preserve non-sensitive context.');
+trigger_error('Logger PHP warning capture test', E_USER_WARNING);
+$phpErrorLog = (string) @file_get_contents($loggerTestDirectory . '/logs/php-error.log');
+$assertTrue(str_contains($phpErrorLog, 'Logger PHP warning capture test'), 'PHP warnings should be routed to the private PHP error log.');
+$loggerFiles = Logger::files();
+$assertSame(4, count($loggerFiles), 'Log manager should expose active and rotated app/PHP log files.');
+for ($logChunk = 0; $logChunk < 70; $logChunk++) {
+    Logger::info(str_repeat('x', 4000));
+}
+Logger::info('Rotation trigger entry');
+$assertTrue((bool) array_filter(Logger::files(), static fn (array $file): bool => $file['file'] === 'app.log.1' && $file['exists']), 'Log files should rotate after reaching the configured size limit.');
+Logger::clear('app.log');
+$assertSame('', Logger::tail('app.log', 10), 'Clearing an active log should remove its previous entries.');
+$invalidLogRejected = false;
+try {
+    Logger::tail('../application.php');
+} catch (InvalidArgumentException) {
+    $invalidLogRejected = true;
+}
+$assertTrue($invalidLogRejected, 'Log manager must reject paths outside the fixed log-file allowlist.');
+Logger::configure($config);
+Logger::setRequestContext('test-suite');
+foreach (glob($loggerTestDirectory . '/logs/*') ?: [] as $logPath) {
+    if (is_file($logPath)) {
+        unlink($logPath);
+    }
+}
+@rmdir($loggerTestDirectory . '/logs');
+@rmdir($loggerTestDirectory);
 
 $mariaDbPlatform = DatabasePlatform::fromServerInfo('5.5.5-10.6.18-MariaDB-1:10.6.18+maria~ubu2204', 'MariaDB Server');
 $assertSame('mariadb', $mariaDbPlatform->engine, 'Database platform detection should identify MariaDB from its server metadata');
@@ -277,6 +323,13 @@ $draftImportUnauthorized = $authKernel->handle(new Request('POST', '/api/v1/admi
 $assertSame(401, $draftImportUnauthorized->status, 'Draft import should reject anonymous users');
 $systemUnauthorized = $authKernel->handle(new Request('GET', '/api/v1/admin/system'));
 $assertSame(401, $systemUnauthorized->status, 'System status should reject anonymous users');
+$logsUnauthorized = $authKernel->handle(new Request('GET', '/api/v1/admin/logs', [], [], null, [], [], 'logs-test-request-id'));
+$assertSame(401, $logsUnauthorized->status, 'Application logs should require an administrator session');
+$logsUnauthorizedPayload = json_decode($logsUnauthorized->body, true, 32, JSON_THROW_ON_ERROR);
+$assertSame('logs-test-request-id', $logsUnauthorizedPayload['meta']['request_id'] ?? null, 'API error responses should retain the originating request ID.');
+$assertSame('logs-test-request-id', $logsUnauthorized->headers['X-Request-ID'] ?? null, 'API responses should expose the same request ID in a response header.');
+$logDownloadUnauthorized = $authKernel->handle(new Request('GET', '/api/v1/admin/logs/app.log/download'));
+$assertSame(401, $logDownloadUnauthorized->status, 'Log downloads should require an administrator session');
 $updateCheckUnauthorized = $authKernel->handle(new Request('POST', '/api/v1/admin/system/update/check'));
 $assertSame(401, $updateCheckUnauthorized->status, 'Update checks should reject anonymous users');
 $updateStageUnauthorized = $authKernel->handle(new Request('POST', '/api/v1/admin/system/update/stage'));

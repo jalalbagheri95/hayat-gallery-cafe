@@ -173,6 +173,26 @@ try {
     $expectStatus(200, $status, 'Authenticated administrators should be able to list backup records.');
     $assert(is_array($backupList['data'] ?? null), 'Backup history should return an array.');
 
+    [$status, $logListing] = $call('GET', '/api/v1/admin/logs');
+    $expectStatus(200, $status, 'Authenticated administrators should be able to list application logs.');
+    $logNames = array_column($logListing['data']['files'] ?? [], 'file');
+    $assert(in_array('app.log', $logNames, true) && in_array('php-error.log', $logNames, true), 'Log listing should expose the application and PHP error logs.');
+    [$status, $applicationLog] = $call('GET', '/api/v1/admin/logs/app.log');
+    $expectStatus(200, $status, 'Authenticated administrators should be able to read the application log.');
+    $assert(is_string($applicationLog['data']['content'] ?? null), 'Log viewer should return a text tail.');
+    [$status] = $call('GET', '/api/v1/admin/logs/app.log/download');
+    $expectStatus(200, $status, 'Authenticated administrators should be able to download the application log.');
+    [$status] = $call('GET', '/api/v1/admin/logs/../../config/local.php');
+    $expectStatus(404, $status, 'Log viewer must reject paths outside its fixed file allowlist.');
+    [$status] = $call('POST', '/api/v1/admin/logs/app.log/clear', []);
+    $expectStatus(403, $status, 'Clearing logs should require a valid CSRF token.');
+    [$status, $clearedLog] = $call('POST', '/api/v1/admin/logs/app.log/clear', [], ['x-csrf-token' => $csrf]);
+    $expectStatus(200, $status, 'Authenticated administrators should be able to clear an active log.');
+    $assert(($clearedLog['data']['cleared'] ?? null) === 'app.log', 'Log clear response should identify the cleared file.');
+    [$status, $afterClearLog] = $call('GET', '/api/v1/admin/logs/app.log');
+    $expectStatus(200, $status, 'Application log should remain readable after clearing.');
+    $assert(str_contains((string) ($afterClearLog['data']['content'] ?? ''), 'cleared an application log'), 'Log clear action should itself be recorded for auditability.');
+
     [$status, $draft] = $call('GET', '/api/v1/admin/draft');
     $expectStatus(200, $status, 'Authenticated administrator should read Draft');
     $draftVersion = (int) ($draft['data']['draft_version'] ?? 0);

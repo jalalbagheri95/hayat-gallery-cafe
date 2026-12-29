@@ -37,6 +37,10 @@ return [
     'paths' => [
         'app_root' => dirname(__DIR__),
     ],
+    'logging' => [
+        'directory' => __DIR__ . '/../storage/logs',
+        'max_file_bytes' => 5242880,
+    ],
     'updater' => [
         'manifest_url' => 'https://github.com/jalalbagheri95/hayat-gallery-cafe/releases/latest/download/hayat-gallery-cafe.manifest.json',
         'public_key_path' => __DIR__ . '/release-public.pem',

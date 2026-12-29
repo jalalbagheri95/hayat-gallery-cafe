@@ -2,7 +2,7 @@ import { Fragment, useEffect, useMemo, useState, type FormEvent, type ChangeEven
 import { QRCodeSVG } from 'qrcode.react'
 import {
   ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, ChevronDown, ChevronLeft, ChevronRight,
-  Coffee, Download, Eye, FileJson, Globe2, ImagePlus, Languages, LayoutDashboard, LogOut,
+  Coffee, Download, Eye, FileJson, FileText, Globe2, ImagePlus, Languages, LayoutDashboard, LogOut,
   Menu as MenuIcon, MoreHorizontal, Package, Pencil, Plus, Search, Settings, ShieldCheck,
   GlassWater, Croissant, CakeSlice, Salad, Utensils, CupSoda,
   Sparkles, Tag, Trash2, Upload, X, Clock3, ExternalLink, RotateCcw, SlidersHorizontal,
@@ -11,6 +11,7 @@ import {
 import type { AdminUser, BackupRecord, Category, DesignSettings, Language, MenuSettings, MenuSnapshot, Product, ReleaseHistoryItem, Revision, StagedUpdate, SystemStatus, UpdateCheck, UpdateHistoryItem, UploadedMedia, Variant } from './types'
 import { defaultSettings, defaultDesign, mergeDesign, mergeMenuSettings, makeId, makeSnapshot } from './data'
 import { api, ApiError } from './services/api'
+import AdminLogsPanel from './components/AdminLogsPanel'
 
 const blankProduct = (sortOrder: number): Product => ({
   id: makeId(), category_id: null, name_fa: '', name_en: '', description_fa: '', description_en: '',
@@ -304,7 +305,7 @@ function App() {
   const [loading, setLoading] = useState(true)
   const [cloudError, setCloudError] = useState('')
   const [notice, setNotice] = useState<{ type: 'success' | 'error' | 'info'; text: string } | null>(null)
-  const [adminTab, setAdminTab] = useState<'overview' | 'products' | 'categories' | 'design' | 'settings' | 'history' | 'system'>('overview')
+  const [adminTab, setAdminTab] = useState<'overview' | 'products' | 'categories' | 'design' | 'settings' | 'history' | 'system' | 'logs'>('overview')
   const [editingProduct, setEditingProduct] = useState<Product | null>(null)
   const [editingCategory, setEditingCategory] = useState<Category | null>(null)
   const [productQuery, setProductQuery] = useState('')
@@ -1286,7 +1287,7 @@ function ProductDetailModal({ product, settings, language, onClose }: { product:
 type AdminProps = {
   categories: Category[]; products: Product[]; settings: MenuSettings; settingsDraft: MenuSettings; setSettingsDraft: (v: MenuSettings) => void; revisions: Revision[];
   session: AdminUser | null; onUpdateAdminProfile: (email: string, displayName: string, currentPassword: string) => Promise<void>; onChangeAdminPassword: (currentPassword: string, newPassword: string) => Promise<void>; onCreateAdmin: (email: string, displayName: string, password: string) => Promise<void>;
-  activeTab: 'overview' | 'products' | 'categories' | 'design' | 'settings' | 'history' | 'system';
+  activeTab: 'overview' | 'products' | 'categories' | 'design' | 'settings' | 'history' | 'system' | 'logs';
   setActiveTab: (v: AdminProps['activeTab']) => void; onOpenMenu: () => void; onOpenHome: () => void; onPreview: (draftSettings?: MenuSettings) => void;
   onPublish: () => void; publishBusy: boolean; onAddProduct: () => void;
   onEditProduct: (v: Product | null) => void; editingProduct: Product | null; onMoveProduct: (product: Product, direction: -1 | 1) => void; onMoveCategory: (category: Category, direction: -1 | 1) => void; onRestoreRevision: (revision: Revision) => void; onDeleteProduct: (id: string) => void; onSaveProduct: (v: Product) => Promise<boolean>;
@@ -1321,7 +1322,7 @@ function AdminScreen(props: AdminProps) {
   }).sort((a, b) => a.sort_order - b.sort_order)
   const titleMap = {
     overview: ['نمای کلی', 'OVERVIEW'], products: ['مدیریت محصولات', 'PRODUCTS'],
-    categories: ['دسته‌بندی‌ها', 'CATEGORIES'], design: ['طراحی و ظاهر سایت', 'DESIGN STUDIO'], settings: ['تنظیمات کافه', 'SETTINGS'], history: ['تاریخچه انتشار', 'PUBLISH HISTORY'], system: ['سیستم و به‌روزرسانی', 'SYSTEM & UPDATES'],
+    categories: ['دسته‌بندی‌ها', 'CATEGORIES'], design: ['طراحی و ظاهر سایت', 'DESIGN STUDIO'], settings: ['تنظیمات کافه', 'SETTINGS'], history: ['تاریخچه انتشار', 'PUBLISH HISTORY'], system: ['سیستم و به‌روزرسانی', 'SYSTEM & UPDATES'], logs: ['گزارش‌های برنامه', 'APPLICATION LOGS'],
   } as const
   const nav = [
     { id: 'overview' as const, label: 'داشبورد', icon: LayoutDashboard },
@@ -1331,6 +1332,7 @@ function AdminScreen(props: AdminProps) {
     { id: 'settings' as const, label: 'تنظیمات', icon: Settings },
     { id: 'history' as const, label: 'تاریخچه', icon: History },
     { id: 'system' as const, label: 'سیستم و به‌روزرسانی', icon: Server },
+    { id: 'logs' as const, label: 'گزارش‌ها', icon: FileText },
   ]
 
   const moveCategory = (item: Category, direction: -1 | 1) => onMoveCategory(item, direction)
@@ -1422,6 +1424,7 @@ function AdminScreen(props: AdminProps) {
         {activeTab === 'history' && <section className="panel-card history-panel"><div className="panel-heading"><div><h2>نسخه‌های منتشرشده</h2><p>تاریخچه انتشار منو برای بررسی تغییرات</p></div><History size={19}/></div>{revisions.length === 0 ? <div className="empty-inline">هنوز نسخه‌ای منتشر نشده است.</div> : <div className="history-list">{revisions.map((revision, index) => <div className="history-item" key={revision.id}><div className="history-marker">{index === 0 ? <Check size={15}/> : <Clock3 size={15}/>}</div><div className="history-details"><strong>نسخه {revision.version_label}</strong><span>{revision.summary || 'انتشار منو'}</span><small>{new Date(revision.published_at).toLocaleString('fa-IR')}</small></div>{index === 0 && <span className="current-version">نسخه فعلی</span>}<button className="btn btn-light btn-small" onClick={() => onRestoreRevision(revision)}><RotateCcw size={13}/> بارگذاری پیش‌نویس</button></div>)}</div>}</section>}
 
         {activeTab === 'system' && <SystemPanel status={props.systemStatus} updates={props.updateHistory} releases={props.releaseHistory} latest={props.latestUpdate} staged={props.stagedUpdate} busy={props.updateBusy} onCheck={props.onCheckUpdate} onStage={props.onStageUpdate} onInstall={props.onInstallUpdate} onRollback={props.onRollbackUpdate} backups={props.backupHistory} backupBusy={props.backupBusy} onCreateBackup={props.onCreateFullBackup} onRestoreUpload={props.onRestoreFullBackup} onRestoreStored={props.onRestoreStoredBackup}/>}
+        {activeTab === 'logs' && <AdminLogsPanel/>}
       </div>
     </main>
 

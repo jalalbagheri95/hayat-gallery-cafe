@@ -16,6 +16,16 @@ export class ApiError extends Error {
   }
 }
 
+export type LogFileInfo = {
+  file: string
+  size: number
+  modified_at: number | null
+  exists: boolean
+  readable: boolean
+}
+
+export type LogFileContent = LogFileInfo & { content: string }
+
 const API_ROOT = '/api/v1'
 let csrfToken = ''
 
@@ -77,6 +87,22 @@ async function mutate<T>(path: string, method: string, body?: unknown): Promise<
 }
 
 export const api = {
+  logFiles() {
+    return request<{ files: LogFileInfo[] }>('/admin/logs')
+  },
+
+  logFile(file: string) {
+    return request<LogFileContent>('/admin/logs/' + encodeURIComponent(file) + '?lines=300')
+  },
+
+  clearLog(file: string) {
+    return mutate<{ cleared: string }>('/admin/logs/' + encodeURIComponent(file) + '/clear', 'POST', {})
+  },
+
+  logDownloadUrl(file: string) {
+    return API_ROOT + '/admin/logs/' + encodeURIComponent(file) + '/download'
+  },
+
   async csrf() {
     csrfToken = ''
     return ensureCsrf()

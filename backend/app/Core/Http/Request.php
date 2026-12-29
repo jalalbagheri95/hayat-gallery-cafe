@@ -21,10 +21,11 @@ final class Request
         public readonly ?array $json = null,
         public readonly array $form = [],
         public readonly array $files = [],
+        public readonly ?string $requestId = null,
     ) {
     }
 
-    public static function fromGlobals(int $maxBytes = 2_097_152, int $maxUploadBytes = 62_914_560): self
+    public static function fromGlobals(int $maxBytes = 2_097_152, int $maxUploadBytes = 62_914_560, ?string $requestId = null): self
     {
         $method = strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET');
         $uri = $_SERVER['REQUEST_URI'] ?? '/';
@@ -91,6 +92,6 @@ final class Request
             }
         }
 
-        return new self($method, $path, $headers, $_GET, $json, $form, $files);
+        return new self($method, $path, $headers, $_GET, $json, $form, $files, $requestId);
     }
 }

@@ -7,6 +7,7 @@ namespace Hayat\Core\Http;
 use Hayat\Core\Config\Config;
 use Hayat\Core\Database\DatabaseConnection;
 use Hayat\Core\Database\DatabasePlatform;
+use Hayat\Core\Logging\Logger;
 use Hayat\Core\Security\SecurityHeaders;
 use Hayat\Modules\Auth\Http\AuthController;
 use Hayat\Modules\Backup\Http\BackupController;
@@ -27,14 +28,23 @@ final class Kernel
 
     public function handle(Request $request): Response
     {
+        $requestId = $request->requestId ?? $this->requestId();
+        Logger::setRequestContext($requestId, $request->method, $request->path);
         try {
             $this->assertNotInMaintenance($request);
             $this->assertCurrentAdministratorSession($request);
             $response = $this->router->dispatch($request);
         } catch (HttpException $error) {
+            if ($error->status >= 500) {
+                Logger::error('API request failed.', [
+                    'error_code' => $error->errorCode,
+                    'status' => $error->status,
+                    'message' => $error->getMessage(),
+                ]);
+            }
             $response = Response::json([
                 'data' => null,
-                'meta' => ['request_id' => $this->requestId()],
+                'meta' => ['request_id' => $requestId],
                 'error' => [
                     'code' => $error->errorCode,
                     'message' => $error->getMessage(),
@@ -42,11 +52,16 @@ final class Kernel
                 ],
             ], $error->status);
         } catch (\Throwable $error) {
-            error_log(sprintf('[hayat-api] %s: %s', $error::class, $error->getMessage()));
+            Logger::error('Unhandled API exception.', [
+                'exception' => $error::class,
+                'message' => $error->getMessage(),
+                'file' => $error->getFile(),
+                'line' => $error->getLine(),
+            ]);
             $debug = (bool) $this->config->get('app.debug', false);
             $response = Response::json([
                 'data' => null,
-                'meta' => ['request_id' => $this->requestId()],
+                'meta' => ['request_id' => $requestId],
                 'error' => [
                     'code' => 'internal_server_error',
                     'message' => $debug ? $error->getMessage() : 'An unexpected server error occurred.',
@@ -55,7 +70,7 @@ final class Kernel
             ], 500);
         }
 
-        return $response->withHeaders(SecurityHeaders::forCurrentRequest());
+        return $response->withHeaders([...SecurityHeaders::forCurrentRequest(), 'X-Request-ID' => $requestId]);
     }
 
     private function assertCurrentAdministratorSession(Request $request): void
@@ -168,6 +183,12 @@ final class Kernel
         $this->router->get('/api/v1/admin/backups/{id}/download', [$backups, 'download']);
         $this->router->post('/api/v1/admin/backups/restore', [$backups, 'restoreUpload']);
         $this->router->post('/api/v1/admin/backups/{id}/restore', [$backups, 'restoreStored']);
+
+        $logs = new \Hayat\Modules\Logs\Http\LogsController($this->config);
+        $this->router->get('/api/v1/admin/logs', [$logs, 'index']);
+        $this->router->get('/api/v1/admin/logs/{file}', [$logs, 'show']);
+        $this->router->get('/api/v1/admin/logs/{file}/download', [$logs, 'download']);
+        $this->router->post('/api/v1/admin/logs/{file}/clear', [$logs, 'clear']);
 
         $this->router->get('/api/v1/health', function (): Response {
             try {
