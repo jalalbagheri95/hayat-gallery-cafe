@@ -42,6 +42,7 @@ function copyBackend(stage, includeInstallInfrastructure) {
   if (!includeInstallInfrastructure) return
 
   copy('.htaccess', join(stage, '.htaccess'))
+  copy('installer', join(stage, 'install'))
   copy('backend/public/api/.htaccess', join(stage, 'api/.htaccess'))
   copy('backend/app/.htaccess', join(stage, 'app/.htaccess'))
   copy('backend/config/.htaccess', join(stage, 'config/.htaccess'))
@@ -67,15 +68,13 @@ function copyBackend(stage, includeInstallInfrastructure) {
     'Requirements: PHP 8.3+, MariaDB 10.6+, PDO MySQL, OpenSSL, Fileinfo and ZIP extensions; cURL or allow_url_fopen for release downloads.',
     '1. Create a MariaDB database and a dedicated database user in cPanel.',
     '2. Extract all package files into public_html.',
-    '3. Copy config/application.example.php to config/local.php and set the database credentials.',
-    '4. Ensure the PHP process can write to uploads/ and storage/; required subdirectories are created on demand. Do not make these folders world-writable.',
-    '5. Run `php bin/create-backup-key.php` once to create the private machine key (0600 permissions). Keep this file outside public downloads and preserve it in server-level backups.',
-    '6. Run `php bin/migrate.php` using cPanel Terminal or SSH.',
-    '7. Run `php bin/create-admin.php` to create the first administrator.',
-    '8. Open /api/v1/health and verify the application and schema versions.',
-    '9. Sign in at /#/admin, create the menu and publish the first snapshot.',
+    '3. Enable HTTPS for the subdomain in cPanel and open https://YOUR-DOMAIN/install/.',
+    '4. Enter the cPanel database credentials and the first administrator account. The web installer tests the database, creates private configuration and backup key files, runs migrations, and creates the administrator.',
+    '5. After installation succeeds, the installer is permanently locked. Open /api/v1/health and verify the application and schema versions.',
+    '6. Sign in at /#/admin, create the menu and publish the first snapshot.',
+    '7. Ensure the PHP process can write to uploads/ and storage/. Do not make these folders world-writable.',
     '',
-    'Never upload config/local.php, database dumps, backups or release private keys to a public repository.',
+    'Never upload config/local.php, config/backup-key.php, installer-state files, database dumps, backups or release private keys to a public repository.',
   ].join('\n') + '\n')
 }
 
