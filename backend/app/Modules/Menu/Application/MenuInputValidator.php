@@ -92,7 +92,15 @@ final class MenuInputValidator
             throw new HttpException(422, 'invalid_default_language', 'Default language must be fa or en.');
         }
         $design = $input['design'] ?? [];
-        if (!is_array($design) || strlen(json_encode($design, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)) > 131_072) {
+        if (!is_array($design)) {
+            throw new HttpException(422, 'invalid_design_settings', 'Design settings must be a JSON object under 128 KB.');
+        }
+        try {
+            $designJson = json_encode($design, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+        } catch (\JsonException) {
+            throw new HttpException(422, 'invalid_design_settings', 'Design settings must contain valid UTF-8 text.');
+        }
+        if (strlen($designJson) > 131_072) {
             throw new HttpException(422, 'invalid_design_settings', 'Design settings must be a JSON object under 128 KB.');
         }
 
@@ -302,7 +310,7 @@ final class MenuInputValidator
 
     private function stringValue(mixed $value, string $key, int $max): string
     {
-        if (!is_string($value) || mb_strlen($value, 'UTF-8') > $max) {
+        if (!is_string($value) || !mb_check_encoding($value, 'UTF-8') || mb_strlen($value, 'UTF-8') > $max) {
             throw new HttpException(422, 'invalid_text', sprintf('Field %s must be text no longer than %d characters.', $key, $max));
         }
         return trim($value);

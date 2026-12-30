@@ -146,8 +146,10 @@ try {
     $service = new BackupService($config, $connection, null);
 
     $connection->exec('DROP TABLE IF EXISTS backup_probe');
-    $connection->exec('CREATE TABLE backup_probe (id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, value VARCHAR(100) NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
-    $connection->exec("INSERT INTO backup_probe (value) VALUES ('before-backup')");
+    $connection->exec('CREATE TABLE backup_probe (id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, value VARCHAR(100) NOT NULL, binary_value BLOB NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
+    $binaryProbe = "\xFF\xFE\x00\x80";
+    $probeInsert = $connection->prepare('INSERT INTO backup_probe (value, binary_value) VALUES (:value, :binary_value)');
+    $probeInsert->execute(['value' => 'before-backup', 'binary_value' => $binaryProbe]);
     $assetCandidates = glob($root . '/assets/*.js') ?: [];
     if ($assetCandidates === []) throw new RuntimeException('The install package contains no JavaScript asset to verify.');
     $assetPath = $assetCandidates[0];
@@ -174,6 +176,7 @@ try {
     $restored = $service->restoreStored($backupId, $passphrase);
     $assert((int) $connection->query('SELECT COUNT(*) FROM backup_probe')->fetchColumn() === 1, 'Database restore should return to the backup snapshot.');
     $assert((string) $connection->query('SELECT value FROM backup_probe LIMIT 1')->fetchColumn() === 'before-backup', 'Database restore should recover the original row values.');
+    $assert((string) $connection->query('SELECT binary_value FROM backup_probe LIMIT 1')->fetchColumn() === $binaryProbe, 'Database backup and restore should preserve binary values that are not valid UTF-8.');
     $assert(file_get_contents($assetPath) === $originalAsset, 'Database and file restore should restore application assets.');
     $assert(file_get_contents($mediaPath) === $originalMedia, 'Full backup restore should restore uploaded media.');
     $assert(hash_file('sha256', $configDirectory . '/local.php') === $localConfigHash, 'Restore should preserve the current host-local configuration.');

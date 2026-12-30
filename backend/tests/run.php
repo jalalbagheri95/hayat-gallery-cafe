@@ -359,6 +359,18 @@ $category = $validator->category(['name_fa' => 'قهوه', 'name_en' => 'Coffee'
 $assertSame('قهوه', $category['name_fa'], 'Category validator should preserve Persian text');
 $assertSame(2, $category['sort_order'], 'Category validator should normalize sort order');
 try {
+    $validator->category(['name_fa' => "\xC3\x28", 'name_en' => 'Invalid UTF-8']);
+    throw new RuntimeException('Category text with malformed UTF-8 should be rejected.');
+} catch (HttpException $error) {
+    $assertSame('invalid_text', $error->errorCode, 'Malformed UTF-8 in text fields should return a validation error, not a JSON encoding exception.');
+}
+try {
+    $validator->settings(['design' => ['colors' => ['accent' => "\xC3\x28"]]]);
+    throw new RuntimeException('Design settings with malformed UTF-8 should be rejected.');
+} catch (HttpException $error) {
+    $assertSame('invalid_design_settings', $error->errorCode, 'Malformed UTF-8 in design settings should return a validation error.');
+}
+try {
     $validator->category(['name_fa' => '', 'name_en' => '']);
     throw new RuntimeException('Category without a name should be rejected.');
 } catch (HttpException $error) {

@@ -39,7 +39,7 @@ final class PublishingController
             $expectedRevision = $this->positiveInteger($expectedRevision, 'expected_revision_id');
         }
         $summary = $body['summary'] ?? '';
-        if (!is_string($summary) || mb_strlen($summary, 'UTF-8') > 500) {
+        if (!is_string($summary) || !mb_check_encoding($summary, 'UTF-8') || mb_strlen($summary, 'UTF-8') > 500) {
             throw new HttpException(422, 'invalid_revision_summary', 'Revision summary must be text no longer than 500 characters.');
         }
 
