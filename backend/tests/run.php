@@ -19,6 +19,7 @@ use Hayat\Core\Support\Uuid;
 use Hayat\Modules\Media\Application\MediaFileInspector;
 use Hayat\Modules\Menu\Application\MenuInputValidator;
 use Hayat\Modules\Backup\Application\BackupCrypto;
+use Hayat\Modules\Backup\Http\BackupController;
 use Hayat\Modules\Updater\Application\ReleaseManifestVerifier;
 use Hayat\Modules\Updater\Application\UpdateArchiveValidator;
 use Hayat\Modules\Updater\Infrastructure\ReleaseHttpClient;
@@ -44,6 +45,10 @@ $router->get('/api/v1/items/{id}', static fn (Request $request, array $params): 
 $response = $router->dispatch(new Request('GET', '/api/v1/items/abc%20123'));
 $assertSame(200, $response->status, 'Router should return the handler response status');
 $assertSame('abc 123', json_decode($response->body, true, 512, JSON_THROW_ON_ERROR)['data']['id'], 'Router should decode path parameters');
+$downloadParameters = (new ReflectionMethod(BackupController::class, 'download'))->getParameters();
+$assertSame('array', (string) $downloadParameters[1]->getType(), 'Backup download handler must accept the router parameter array.');
+$restoreParameters = (new ReflectionMethod(BackupController::class, 'restoreStored'))->getParameters();
+$assertSame('array', (string) $restoreParameters[1]->getType(), 'Stored backup restore handler must accept the router parameter array.');
 
 try {
     $router->dispatch(new Request('POST', '/api/v1/items/1'));

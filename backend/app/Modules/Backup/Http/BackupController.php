@@ -38,20 +38,22 @@ final class BackupController
         return $this->success($backup, 201);
     }
 
-    public function download(Request $request, string $id): Response
+    /** @param array<string, string> $params */
+    public function download(Request $request, array $params): Response
     {
         $this->requireAdmin();
-        $download = $this->service()->downloadPath($this->positiveInteger($id, 'id'));
+        $download = $this->service()->downloadPath($this->positiveInteger((string) ($params['id'] ?? ''), 'id'));
         return Response::downloadFile($download['path'], $download['file_name'], $download['size']);
     }
 
-    public function restoreStored(Request $request, string $id): Response
+    /** @param array<string, string> $params */
+    public function restoreStored(Request $request, array $params): Response
     {
         $this->requireMutation($request);
         $body = $this->body($request);
         $passphrase = $this->requiredString($body['passphrase'] ?? null, 'passphrase');
         $preserveConfig = ($body['preserve_config'] ?? true) !== false;
-        $result = $this->service()->restoreStored($this->positiveInteger($id, 'id'), $passphrase, $preserveConfig);
+        $result = $this->service()->restoreStored($this->positiveInteger((string) ($params['id'] ?? ''), 'id'), $passphrase, $preserveConfig);
         return $this->success([
             'restored_backup_id' => $result['restored_backup_id'],
             'pre_restore_backup_id' => $result['pre_restore_backup_id'],
