@@ -1,4 +1,4 @@
-# کافه گالری حیاط حیات — نسخه 1.2.5
+# کافه گالری حیاط حیات — نسخه 1.2.6
 
 این پروژه یک وب‌سایت برند و تجربه‌محور است که منوی آنلاین یکی از مسیرهای اصلی آن محسوب می‌شود.
 
@@ -87,8 +87,8 @@ npm run preview
 Workflow فایل `.github/workflows/release.yml` فقط با Push یک تگ نسخه با پیشوند `v` اجرا می‌شود؛ برای مثال:
 
 ```bash
-git tag v1.2.5
-git push origin v1.2.5
+git tag v1.2.6
+git push origin v1.2.6
 ```
 
 تگ باید به کامیتی اشاره کند که در شاخه `main` قرار دارد؛ Workflow این موضوع را بررسی می‌کند. پس از Build، بررسی PHP، تست‌های Backend، تست API و تست یکپارچه Backup/Restore، دو بسته `install` و `update`، فایل Manifest و امضای دیجیتال آن به GitHub Release اضافه می‌شوند. بسته نصب ساختار کامل قابل استقرار در `public_html` را دارد؛ بسته Update فقط فایل‌های مجاز برنامه و Migrationها را جایگزین می‌کند و `uploads/`، `storage/` و `config/local.php` را دست‌نخورده نگه می‌دارد.
