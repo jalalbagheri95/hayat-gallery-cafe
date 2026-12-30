@@ -142,6 +142,7 @@ final class UpdateArchiveValidator
 
     private function isAllowedFile(string $path): bool
     {
+        if ($path === 'release-manifest.json') return true;
         return preg_match('~^(?:index\.html|assets/[A-Za-z0-9_-][A-Za-z0-9._/-]*\.(?:js|css|map|woff2?|ttf|otf|svg|png|jpe?g|webp|avif|mp4|webm)|brand/[A-Za-z0-9_-][A-Za-z0-9._/-]*\.(?:svg|png|jpe?g|webp|avif|mp4|webm)|fonts/(?:README\.md|licenses/[A-Za-z0-9_-][A-Za-z0-9._-]*\.txt|[A-Za-z0-9_-][A-Za-z0-9._/-]*\.(?:woff2?|ttf|otf))|api/index\.php|app/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9._-]+\.php|app/\.htaccess|database/migrations/\d{14}_[a-z0-9_]+\.php|config/(?:application\.example\.php|release-public\.pem))$~', $path) === 1;
     }
 }

@@ -31,19 +31,19 @@ final class BackupFileCollector
             $relative = $relativeDirectory === '' ? $name : $relativeDirectory . '/' . $name;
             if ($this->isExcluded($relative)) continue;
             if ($entry->isLink()) {
-                throw new RuntimeException('The application contains a symbolic link; full backup stopped to avoid escaping the application root.');
+                throw new RuntimeException('The application contains a symbolic link outside the full-backup policy: ' . $relative);
             }
             $path = $entry->getPathname();
             if ($entry->isDir()) {
                 if (!$this->isAllowedDirectory($relative)) {
-                    throw new RuntimeException('The application contains a directory outside the full-backup allowlist.');
+                    throw new RuntimeException('The application contains a directory outside the full-backup allowlist: ' . $relative);
                 }
                 $this->walk($path, $relative, $root, $files);
                 continue;
             }
             if (!$entry->isFile()) continue;
             if (!$this->isAllowedFile($relative)) {
-                throw new RuntimeException('The application contains a file outside the full-backup allowlist.');
+                throw new RuntimeException('The application contains a file outside the full-backup allowlist: ' . $relative);
             }
             $real = realpath($path);
             if (!is_string($real) || !str_starts_with($real, $root . DIRECTORY_SEPARATOR)) {
@@ -71,7 +71,7 @@ final class BackupFileCollector
         $first = explode('/', $path, 2)[0];
         if (in_array($first, ['.git', 'node_modules', 'docs', 'release-output', '.local-secrets', '.github', '.well-known', 'cgi-bin', 'backend', 'scripts', 'tests', 'supabase', 'design-preview', 'dist'], true)) return true;
         if (in_array($path, [
-            '.gitattributes', '.gitignore', 'README.md', 'README.fa.md', 'package.json', 'package-lock.json',
+            '.gitattributes', '.gitignore', '.user.ini', 'php.ini', 'README.md', 'README.fa.md', 'package.json', 'package-lock.json',
             'tsconfig.json', 'vite.config.ts', 'index.tsx', 'index.css', 'error_log', '.DS_Store', 'Thumbs.db',
             'config/local.php', 'config/backup-key.php', 'config/release-private.pem',
         ], true) || preg_match('~(?:^|/)\.env(?:\..*)?$~', $path) === 1) return true;

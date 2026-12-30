@@ -45,6 +45,7 @@ final class UpdateArchiveInstaller
             foreach ($iterator as $file) {
                 if ($file->isLink() || !$file->isFile()) throw new RuntimeException('The extracted update contains an unsupported filesystem entry.');
                 $relative = str_replace('\\', '/', substr($file->getPathname(), strlen($stage) + 1));
+                if ($relative === 'release-manifest.json') continue; // Metadata is validated before installation and is never deployed.
                 if (!$this->isAllowedPath($relative)) throw new RuntimeException('The extracted update contains a file outside the installation allowlist.');
                 $destination = $appRoot . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $relative);
                 $this->replaceAtomically($file->getPathname(), $destination, $appRoot, $relative);

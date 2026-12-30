@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useState, type FormEvent, type ChangeEvent, type ReactNode, type CSSProperties } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent, type ChangeEvent, type ReactNode, type CSSProperties } from 'react'
 import { QRCodeSVG } from 'qrcode.react'
 import {
   ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, ChevronDown, ChevronLeft, ChevronRight,
@@ -300,6 +300,8 @@ function App() {
   const [stagedUpdate, setStagedUpdate] = useState<StagedUpdate | null>(null)
   const [updateBusy, setUpdateBusy] = useState(false)
   const [backupBusy, setBackupBusy] = useState(false)
+  const backupOperationRef = useRef<'create' | 'restore' | null>(null)
+  const [backupOperation, setBackupOperation] = useState<'create' | 'restore' | null>(null)
   const [session, setSession] = useState<AdminUser | null>(null)
   const [draftVersion, setDraftVersion] = useState(0)
   const [loading, setLoading] = useState(true)
@@ -609,6 +611,22 @@ function App() {
     }
   }
 
+  const installManualUpdate = async (file: File) => {
+    if (!window.confirm(`بسته دستی نسخه ${file.name} نصب شود؟ پیش از نصب، بک‌آپ داخلی گرفته می‌شود.`)) return
+    setUpdateBusy(true)
+    try {
+      const result = await api.installManualUpdate(file)
+      notify(`نسخه ${result.version} نصب شد. صفحه در حال بارگذاری مجدد است.`)
+      window.setTimeout(() => window.location.reload(), 900)
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'نصب بسته دستی ناموفق بود.', 'error')
+      setSystemStatus(await api.systemStatus())
+      setUpdateHistory(await api.updateHistory())
+    } finally {
+      setUpdateBusy(false)
+    }
+  }
+
   const rollbackUpdate = async (release: ReleaseHistoryItem) => {
     if (!release.rollback_available) return
     if (!window.confirm(`برنامه و دیتابیس به نسخه ${release.version} بازگردانده شوند؟ پیش از بازگشت، از وضعیت فعلی بک‌آپ گرفته می‌شود.`)) return
@@ -627,6 +645,9 @@ function App() {
   }
 
   const createFullBackup = async (passphrase: string) => {
+    if (backupOperationRef.current !== null) return
+    backupOperationRef.current = 'create'
+    setBackupOperation('create')
     setBackupBusy(true)
     try {
       const result = await api.createBackup(passphrase)
@@ -635,12 +656,17 @@ function App() {
     } catch (error) {
       notify(error instanceof Error ? error.message : 'ایجاد بک‌آپ کامل ناموفق بود.', 'error')
     } finally {
+      backupOperationRef.current = null
+      setBackupOperation(null)
       setBackupBusy(false)
     }
   }
 
   const restoreFullBackup = async (file: File, passphrase: string, preserveConfig: boolean) => {
+    if (backupOperationRef.current !== null) return
     if (!window.confirm('بازیابی بک‌آپ، فایل‌های برنامه و دیتابیس فعلی را جایگزین می‌کند. پیش از شروع، از وضعیت فعلی یک بک‌آپ اضطراری ساخته می‌شود. ادامه می‌دهید؟')) return
+    backupOperationRef.current = 'restore'
+    setBackupOperation('restore')
     setBackupBusy(true)
     try {
       const result = await api.restoreBackupUpload(file, passphrase, preserveConfig)
@@ -650,12 +676,17 @@ function App() {
       notify(error instanceof Error ? error.message : 'بازیابی بک‌آپ ناموفق بود.', 'error')
       setBackupHistory(await api.backupHistory())
     } finally {
+      backupOperationRef.current = null
+      setBackupOperation(null)
       setBackupBusy(false)
     }
   }
 
   const restoreStoredBackup = async (backup: BackupRecord, passphrase: string) => {
+    if (backupOperationRef.current !== null) return
     if (!window.confirm(`بک‌آپ ${backup.file_name} بازیابی شود؟ فایل‌ها و دیتابیس به وضعیت زمان تهیه بک‌آپ برمی‌گردند.`)) return
+    backupOperationRef.current = 'restore'
+    setBackupOperation('restore')
     setBackupBusy(true)
     try {
       const result = await api.restoreBackupRecord(backup.id, passphrase)
@@ -665,6 +696,8 @@ function App() {
       notify(error instanceof Error ? error.message : 'بازیابی بک‌آپ ناموفق بود.', 'error')
       setBackupHistory(await api.backupHistory())
     } finally {
+      backupOperationRef.current = null
+      setBackupOperation(null)
       setBackupBusy(false)
     }
   }
@@ -857,7 +890,7 @@ function App() {
       onDeleteCategory={deleteCategory} onSaveCategory={saveCategory} onSaveSettings={saveSettings}
       systemStatus={systemStatus} updateHistory={updateHistory} releaseHistory={releaseHistory} latestUpdate={latestUpdate} stagedUpdate={stagedUpdate}
       updateBusy={updateBusy} onCheckUpdate={checkUpdate} onStageUpdate={stageUpdate} onInstallUpdate={installUpdate} onRollbackUpdate={rollbackUpdate}
-      backupHistory={backupHistory} backupBusy={backupBusy} onCreateFullBackup={createFullBackup} onRestoreFullBackup={restoreFullBackup} onRestoreStoredBackup={restoreStoredBackup}
+      backupHistory={backupHistory} backupBusy={backupBusy} backupOperation={backupOperation} onInstallManualUpdate={installManualUpdate} onCreateFullBackup={createFullBackup} onRestoreFullBackup={restoreFullBackup} onRestoreStoredBackup={restoreStoredBackup}
       query={productQuery} setQuery={setProductQuery} categoryFilter={productCategoryFilter} setCategoryFilter={setProductCategoryFilter}
       bulkPercent={bulkPercent} setBulkPercent={setBulkPercent} showBulk={showBulk} setShowBulk={setShowBulk} onBulkAdjust={bulkAdjust}
       onExport={exportMenu} onImport={importMenu} importBusy={importBusy} onSignOut={signOut} uploadImage={uploadImage} uploadVideo={uploadVideo} uploadFont={uploadFont}
@@ -1299,7 +1332,7 @@ type AdminProps = {
   importBusy: boolean; onSignOut: () => void; uploadImage: (file: File) => Promise<UploadedMedia>; uploadVideo: (file: File) => Promise<UploadedMedia>; uploadFont: (file: File) => Promise<string>;
   systemStatus: SystemStatus | null; updateHistory: UpdateHistoryItem[]; releaseHistory: ReleaseHistoryItem[]; latestUpdate: UpdateCheck | null; stagedUpdate: StagedUpdate | null;
   updateBusy: boolean; onCheckUpdate: () => void; onStageUpdate: () => void; onInstallUpdate: () => void; onRollbackUpdate: (release: ReleaseHistoryItem) => void;
-  backupHistory: BackupRecord[]; backupBusy: boolean; onCreateFullBackup: (passphrase: string) => void; onRestoreFullBackup: (file: File, passphrase: string, preserveConfig: boolean) => void; onRestoreStoredBackup: (backup: BackupRecord, passphrase: string) => void;
+  backupHistory: BackupRecord[]; backupBusy: boolean; backupOperation: 'create' | 'restore' | null; onInstallManualUpdate: (file: File) => void; onCreateFullBackup: (passphrase: string) => void; onRestoreFullBackup: (file: File, passphrase: string, preserveConfig: boolean) => void; onRestoreStoredBackup: (backup: BackupRecord, passphrase: string) => void;
   notice: { type: 'success' | 'error' | 'info'; text: string } | null; onDismissNotice: () => void;
 }
 
@@ -1423,7 +1456,7 @@ function AdminScreen(props: AdminProps) {
 
         {activeTab === 'history' && <section className="panel-card history-panel"><div className="panel-heading"><div><h2>نسخه‌های منتشرشده</h2><p>تاریخچه انتشار منو برای بررسی تغییرات</p></div><History size={19}/></div>{revisions.length === 0 ? <div className="empty-inline">هنوز نسخه‌ای منتشر نشده است.</div> : <div className="history-list">{revisions.map((revision, index) => <div className="history-item" key={revision.id}><div className="history-marker">{index === 0 ? <Check size={15}/> : <Clock3 size={15}/>}</div><div className="history-details"><strong>نسخه {revision.version_label}</strong><span>{revision.summary || 'انتشار منو'}</span><small>{new Date(revision.published_at).toLocaleString('fa-IR')}</small></div>{index === 0 && <span className="current-version">نسخه فعلی</span>}<button className="btn btn-light btn-small" onClick={() => onRestoreRevision(revision)}><RotateCcw size={13}/> بارگذاری پیش‌نویس</button></div>)}</div>}</section>}
 
-        {activeTab === 'system' && <SystemPanel status={props.systemStatus} updates={props.updateHistory} releases={props.releaseHistory} latest={props.latestUpdate} staged={props.stagedUpdate} busy={props.updateBusy} onCheck={props.onCheckUpdate} onStage={props.onStageUpdate} onInstall={props.onInstallUpdate} onRollback={props.onRollbackUpdate} backups={props.backupHistory} backupBusy={props.backupBusy} onCreateBackup={props.onCreateFullBackup} onRestoreUpload={props.onRestoreFullBackup} onRestoreStored={props.onRestoreStoredBackup}/>}
+        {activeTab === 'system' && <SystemPanel status={props.systemStatus} updates={props.updateHistory} releases={props.releaseHistory} latest={props.latestUpdate} staged={props.stagedUpdate} busy={props.updateBusy} onCheck={props.onCheckUpdate} onStage={props.onStageUpdate} onInstall={props.onInstallUpdate} onRollback={props.onRollbackUpdate} backups={props.backupHistory} backupBusy={props.backupBusy} backupOperation={props.backupOperation} onInstallManualUpdate={props.onInstallManualUpdate} onCreateBackup={props.onCreateFullBackup} onRestoreUpload={props.onRestoreFullBackup} onRestoreStored={props.onRestoreStoredBackup}/>}
         {activeTab === 'logs' && <AdminLogsPanel/>}
       </div>
     </main>
@@ -1433,10 +1466,10 @@ function AdminScreen(props: AdminProps) {
   </div>
 }
 
-function SystemPanel({ status, updates, releases, latest, staged, busy, onCheck, onStage, onInstall, onRollback, backups, backupBusy, onCreateBackup, onRestoreUpload, onRestoreStored }: {
+function SystemPanel({ status, updates, releases, latest, staged, busy, onCheck, onStage, onInstall, onRollback, backups, backupBusy, backupOperation, onInstallManualUpdate, onCreateBackup, onRestoreUpload, onRestoreStored }: {
   status: SystemStatus | null; updates: UpdateHistoryItem[]; releases: ReleaseHistoryItem[]; latest: UpdateCheck | null; staged: StagedUpdate | null;
   busy: boolean; onCheck: () => void; onStage: () => void; onInstall: () => void; onRollback: (release: ReleaseHistoryItem) => void;
-  backups: BackupRecord[]; backupBusy: boolean; onCreateBackup: (passphrase: string) => void;
+  backups: BackupRecord[]; backupBusy: boolean; backupOperation: 'create' | 'restore' | null; onInstallManualUpdate: (file: File) => void; onCreateBackup: (passphrase: string) => void;
   onRestoreUpload: (file: File, passphrase: string, preserveConfig: boolean) => void;
   onRestoreStored: (backup: BackupRecord, passphrase: string) => void;
 }) {
@@ -1444,6 +1477,7 @@ function SystemPanel({ status, updates, releases, latest, staged, busy, onCheck,
   const [confirmPassphrase, setConfirmPassphrase] = useState('')
   const [restorePassphrase, setRestorePassphrase] = useState('')
   const [localError, setLocalError] = useState('')
+  const [manualUpdateName, setManualUpdateName] = useState('')
   const formatBytes = (bytes: number) => bytes < 1024 * 1024 ? `${Math.ceil(bytes / 1024)} KB` : `${(bytes / (1024 * 1024)).toFixed(1)} MB`
   const statusLabels: Record<string, string> = {
     checked: 'بررسی شد', incompatible: 'ناسازگار', staged: 'دریافت و اعتبارسنجی شد', installing: 'در حال نصب', installed: 'نصب شد', failed: 'ناموفق', rolled_back: 'بازگشت نسخه',
@@ -1458,6 +1492,14 @@ function SystemPanel({ status, updates, releases, latest, staged, busy, onCheck,
     onCreateBackup(createPassphrase)
     setCreatePassphrase('')
     setConfirmPassphrase('')
+  }
+  const manualUpdateUpload = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    if (!file) return
+    if (!file.name.toLowerCase().endsWith('.zip') || file.size > 100 * 1024 * 1024) { setLocalError('فایل باید ZIP معتبر و حداکثر ۱۰۰ مگابایت باشد.'); event.target.value = ''; return }
+    setManualUpdateName(file.name)
+    onInstallManualUpdate(file)
+    event.target.value = ''
   }
   const restoreUpload = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0]
@@ -1503,6 +1545,7 @@ function SystemPanel({ status, updates, releases, latest, staged, busy, onCheck,
         {latest.update_available && latest.compatible && <button className="btn btn-dark" onClick={onStage} disabled={busy}><Download size={15}/>{busy ? 'در حال دریافت...' : 'دریافت و اعتبارسنجی بسته'}</button>}
       </div>}
       {staged && <div className="system-staged-note"><CheckCircle2 size={17}/><div><strong>نسخه {staged.version} آماده استیج است.</strong><span>{staged.archive_path} · SHA-256: {staged.archive_sha256.slice(0, 16)}…</span></div></div>}
+      <div className="backup-form-block"><h3>نصب دستی بسته به‌روزرسانی</h3><p>یک فایل ZIP بسته دستی که شامل release-manifest.json باشد انتخاب کنید. امضای دیجیتال برای این مسیر لازم نیست؛ اعتبارسنجی ساختار، نسخه و سازگاری انجام می‌شود.</p><label className="btn btn-light backup-upload"><Upload size={15}/>{manualUpdateName || 'انتخاب فایل ZIP آپدیت'}<input type="file" accept=".zip,application/zip" onChange={manualUpdateUpload} disabled={busy}/></label></div>
       <div className="system-install-lock"><ShieldCheck size={18}/><div><strong>{status?.update_installation_ready ? 'نصب و بازیابی آماده اجرا هستند' : 'پیش‌نیازهای نصب کامل نیست'}</strong><p>{staged?.installation_note || status?.update_installation_note || 'نصب فقط پس از بررسی سازگاری و ایجاد بک‌آپ کامل انجام می‌شود.'}</p></div>{staged && <button className="btn btn-dark btn-small" onClick={onInstall} disabled={busy || !staged.installation_ready}>{busy ? 'در حال نصب...' : 'نصب نسخه'} <Download size={14}/></button>}</div>
     </section>
 
@@ -1523,13 +1566,13 @@ function SystemPanel({ status, updates, releases, latest, staged, busy, onCheck,
           <h3>ایجاد بک‌آپ جدید</h3>
           <label>رمزگذاری بک‌آپ<input type="password" value={createPassphrase} onChange={(event) => setCreatePassphrase(event.target.value)} autoComplete="new-password" placeholder="حداقل ۱۲ کاراکتر" disabled={backupBusy}/></label>
           <label>تکرار رمز<input type="password" value={confirmPassphrase} onChange={(event) => setConfirmPassphrase(event.target.value)} autoComplete="new-password" placeholder="تکرار رمز بک‌آپ" disabled={backupBusy}/></label>
-          <button className="btn btn-dark" onClick={createBackup} disabled={backupBusy}>{backupBusy ? 'در حال تهیه بک‌آپ...' : 'ایجاد بک‌آپ کامل'} <Download size={15}/></button>
+          <button className="btn btn-dark" onClick={createBackup} disabled={backupBusy}>{backupBusy && backupOperation === 'create' ? 'در حال تهیه بک‌آپ...' : 'ایجاد بک‌آپ کامل'} <Download size={15}/></button>
           <small>رمز را در جای امن نگه‌دار. بدون آن بازیابی فایل ممکن نیست و سرور آن را ذخیره نمی‌کند.</small>
         </div>
         <div className="backup-form-block">
           <h3>بازیابی از فایل بک‌آپ</h3>
           <label>رمز بک‌آپ<input type="password" value={restorePassphrase} onChange={(event) => setRestorePassphrase(event.target.value)} autoComplete="current-password" placeholder="رمز زمان تهیه بک‌آپ" disabled={backupBusy}/></label>
-          <label className="btn btn-light backup-upload"><Upload size={15}/>{backupBusy ? 'در حال بازیابی...' : 'انتخاب فایل .hpb'}<input type="file" accept=".hpb,application/octet-stream" onChange={restoreUpload} disabled={backupBusy}/></label>
+          <label className="btn btn-light backup-upload"><Upload size={15}/>{backupBusy && backupOperation === 'restore' ? 'در حال بازیابی...' : 'انتخاب فایل .hpb'}<input type="file" accept=".hpb,application/octet-stream" onChange={restoreUpload} disabled={backupBusy}/></label>
           <small>تنظیمات اتصال و کلید داخلی سرور در فایل بک‌آپ قرار نمی‌گیرند و همیشه حفظ می‌شوند. پیش از Restore، از وضعیت فعلی بک‌آپ اضطراری گرفته می‌شود.</small>
         </div>
       </div>

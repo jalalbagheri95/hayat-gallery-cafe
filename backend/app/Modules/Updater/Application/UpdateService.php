@@ -54,6 +54,9 @@ final class UpdateService
     {
         $result = $this->checkInternal();
         unset($result['manifest'], $result['raw_manifest']);
+        // The detached OpenSSL signature is binary data, not UTF-8 JSON text.
+        // It is only needed internally for staging and must never be sent to the API client.
+        unset($result['signature']);
         return $result;
     }
 
@@ -181,6 +184,69 @@ final class UpdateService
             }
             if ($error instanceof HttpException) throw $error;
             throw new HttpException(500, 'update_install_failed', 'The release could not be installed. The previous files and database were restored.');
+        }
+    }
+
+    /** Install a single administrator-uploaded ZIP containing release-manifest.json. */
+    public function installManualUpload(array $upload): array
+    {
+        if (!$this->installationReady()) {
+            throw new HttpException(503, 'update_installation_unavailable', 'The server is not ready for a safe update.');
+        }
+        $error = (int) ($upload['error'] ?? UPLOAD_ERR_NO_FILE);
+        $temporaryPath = $upload['tmp_name'] ?? null;
+        $size = (int) ($upload['size'] ?? 0);
+        $maxBytes = (int) $this->config->get('updater.max_archive_bytes', 104857600);
+        $actualSize = is_string($temporaryPath) && is_file($temporaryPath) ? filesize($temporaryPath) : false;
+        if ($error !== UPLOAD_ERR_OK || !is_string($temporaryPath) || !is_uploaded_file($temporaryPath)
+            || !is_int($actualSize) || $actualSize !== $size || $size < 1 || $size > $maxBytes
+        ) {
+            throw new HttpException(422, 'manual_update_upload_invalid', 'Upload one valid update ZIP within the configured size limit.');
+        }
+
+        $archive = new \ZipArchive();
+        if ($archive->open($temporaryPath, \ZipArchive::CHECKCONS) !== true) {
+            throw new HttpException(422, 'manual_update_archive_invalid', 'The uploaded update is not a valid ZIP archive.');
+        }
+        $rawManifest = $archive->getFromName('release-manifest.json');
+        $archive->close();
+        if (!is_string($rawManifest) || $rawManifest === '') {
+            throw new HttpException(422, 'manual_update_manifest_missing', 'The ZIP must contain release-manifest.json at its root.');
+        }
+        $manifest = $this->verifier->verifyUnsigned($rawManifest);
+        $this->assertCompatible($manifest);
+        (new UpdateArchiveValidator($this->config))->validate($temporaryPath);
+
+        $updateId = $this->repository->createManualUpdate($manifest, $rawManifest, $this->adminId);
+        $maintenance = new MaintenanceLock($this->connection);
+        $token = $maintenance->acquire('update');
+        $backupService = new BackupService($this->config, $this->connection, $this->adminId);
+        $backupId = null;
+        $backupRecord = null;
+        try {
+            $backupId = $backupService->createInternalBackup('pre_update', $token);
+            $backupRecord = $backupService->findRecord($backupId);
+            $this->repository->markInstalling($updateId, $backupId);
+            $installedFiles = (new UpdateArchiveInstaller($this->config, $this->connection))->install($temporaryPath, $manifest);
+            $this->repository->markInstalled($updateId, $manifest, $backupId, $this->adminId);
+            $maintenance->release($token);
+            return ['update_id' => $updateId, 'version' => (string) $manifest['version'], 'status' => 'installed', 'backup_id' => $backupId, 'installed_file_count' => count($installedFiles), 'source' => 'manual'];
+        } catch (\Throwable $failure) {
+            if ($backupId !== null) {
+                try {
+                    if (!is_array($backupRecord)) throw new \RuntimeException('The pre-update backup record is unavailable.');
+                    $backupService->restoreInternalBackup($backupRecord, $token);
+                    $maintenance->clearAfterVerifiedRestore();
+                    $this->repository->markFailure($updateId, 'manual_update_install_failed', $failure->getMessage());
+                } catch (\Throwable) {
+                    throw new HttpException(503, 'update_recovery_failed', 'Manual update failed and automatic recovery could not be verified. The application remains in maintenance mode.');
+                }
+            } else {
+                $maintenance->release($token);
+                $this->repository->markFailure($updateId, 'manual_update_install_failed', $failure->getMessage());
+            }
+            if ($failure instanceof HttpException) throw $failure;
+            throw new HttpException(500, 'manual_update_install_failed', 'The manual update could not be installed; the previous state was restored.');
         }
     }
 

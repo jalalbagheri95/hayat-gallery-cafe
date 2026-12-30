@@ -57,7 +57,18 @@ final class SystemController
     public function install(Request $request): Response
     {
         $this->requireMutation($request);
-        return $this->success($this->service()->install($this->positiveInteger($this->body($request)['update_id'] ?? null, 'update_id')));
+        $body = $this->body($request);
+        return $this->success($this->service()->install(
+            $this->positiveInteger($body['update_id'] ?? null, 'update_id'),
+        ));
+    }
+
+    public function installManual(Request $request): Response
+    {
+        $this->requireMutation($request);
+        $upload = $request->files['update_archive'] ?? null;
+        if (!is_array($upload)) throw new HttpException(422, 'manual_update_upload_invalid', 'An update ZIP file is required.');
+        return $this->success($this->service()->installManualUpload($upload));
     }
 
     public function rollback(Request $request): Response

@@ -22,7 +22,21 @@ final class ReleaseManifestVerifier
         if ($rawManifest === '' || strlen($rawManifest) > 131072 || $signature === '' || strlen($signature) > 2048) {
             throw new HttpException(422, 'release_manifest_invalid', 'The release manifest or signature has an invalid size.');
         }
+        $this->verifySignature($rawManifest, $signature);
+        return $this->validateManifest($rawManifest);
+    }
 
+    /** Validate an administrator-uploaded manifest without a detached signature. */
+    public function verifyUnsigned(string $rawManifest): array
+    {
+        if ($rawManifest === '' || strlen($rawManifest) > 131072) {
+            throw new HttpException(422, 'release_manifest_invalid', 'The embedded release manifest has an invalid size.');
+        }
+        return $this->validateManifest($rawManifest);
+    }
+
+    private function verifySignature(string $rawManifest, string $signature): void
+    {
         $publicKeyPath = (string) $this->config->get('updater.public_key_path', '');
         $publicKeyContents = $publicKeyPath !== '' ? @file_get_contents($publicKeyPath) : false;
         $publicKey = is_string($publicKeyContents) ? openssl_pkey_get_public($publicKeyContents) : false;
@@ -34,7 +48,10 @@ final class ReleaseManifestVerifier
         if ($verified !== 1) {
             throw new HttpException(422, 'release_signature_invalid', 'The release manifest signature is invalid.');
         }
+    }
 
+    private function validateManifest(string $rawManifest): array
+    {
         try {
             $manifest = json_decode($rawManifest, true, 32, JSON_THROW_ON_ERROR);
         } catch (\JsonException) {

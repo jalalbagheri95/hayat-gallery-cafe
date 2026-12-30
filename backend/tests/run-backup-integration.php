@@ -83,6 +83,10 @@ try {
     $localConfigHash = hash_file('sha256', $configDirectory . '/local.php');
     $machineKeyFileHash = hash_file('sha256', $configDirectory . '/backup-key.php');
 
+    // Host-level PHP overrides belong to the hosting environment, not the portable application backup.
+    file_put_contents($root . '/.user.ini', "memory_limit=256M\n");
+    file_put_contents($root . '/php.ini', "upload_max_filesize=8M\n");
+
     $storage = $root . '/storage';
     foreach (['backups', 'update-backups', 'temporary', 'cache', 'logs'] as $directory) {
         if (!mkdir($storage . '/' . $directory, 0700, true) && !is_dir($storage . '/' . $directory)) {
@@ -102,6 +106,8 @@ try {
     $assert(in_array('install/.htaccess', $collectedPaths, true), 'The full backup must preserve installer access restrictions.');
     $assert(!in_array('config/local.php', $collectedPaths, true), 'The full backup must exclude the local configuration file.');
     $assert(!in_array('config/backup-key.php', $collectedPaths, true), 'The full backup must exclude the server machine key.');
+    $assert(!in_array('.user.ini', $collectedPaths, true), 'The full backup must exclude host-level .user.ini overrides.');
+    $assert(!in_array('php.ini', $collectedPaths, true), 'The full backup must exclude host-level php.ini overrides.');
     $assert(!array_filter($collectedPaths, static fn (string $path): bool => str_starts_with($path, 'storage/')), 'The full backup must not recursively include private backup storage.');
 
     $unknownFile = $root . '/unexpected-private-file.txt';

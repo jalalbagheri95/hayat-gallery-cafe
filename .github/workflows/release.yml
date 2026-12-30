@@ -113,9 +113,12 @@ jobs:
           APP_ENV: development
         run: php backend/tests/run-update-installation-integration.php
 
-      - name: Validate update archive
+      - name: Validate online and manual update archives
         shell: bash
-        run: php backend/bin/validate-update-archive.php "release-output/hayat-gallery-cafe-update-${GITHUB_REF_NAME}.zip"
+        run: |
+          php backend/bin/validate-update-archive.php "release-output/hayat-gallery-cafe-update-${GITHUB_REF_NAME}.zip"
+          php backend/bin/validate-update-archive.php "release-output/hayat-gallery-cafe-manual-update-${GITHUB_REF_NAME}.zip"
+          php -r '$z=new ZipArchive(); $p="release-output/hayat-gallery-cafe-manual-update-" . getenv("GITHUB_REF_NAME") . ".zip"; if ($z->open($p)!==true || $z->locateName("release-manifest.json")===false) exit(1); $z->close();'
 
       - name: Sign release manifest
         env:
@@ -130,6 +133,7 @@ jobs:
             release-output/hayat-gallery-cafe.manifest.json
           test -s "release-output/hayat-gallery-cafe-install-${GITHUB_REF_NAME}.zip"
           test -s "release-output/hayat-gallery-cafe-update-${GITHUB_REF_NAME}.zip"
+          test -s "release-output/hayat-gallery-cafe-manual-update-${GITHUB_REF_NAME}.zip"
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2

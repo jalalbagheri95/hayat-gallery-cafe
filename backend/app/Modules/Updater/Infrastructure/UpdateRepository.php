@@ -58,6 +58,30 @@ SQL);
         return (int) $this->connection->lastInsertId();
     }
 
+    /** @param array<string, mixed> $manifest */
+    public function createManualUpdate(array $manifest, string $rawManifest, ?string $adminId): int
+    {
+        $state = $this->systemState();
+        $statement = $this->connection->prepare(<<<'SQL'
+INSERT INTO system_updates (
+    from_version, target_version, commit_sha, status, stage,
+    manifest_sha256, manifest_json, manifest_signature, started_by, created_at, updated_at
+) VALUES (
+    :from_version, :target_version, :commit_sha, 'staged', 'manual_manifest_verified',
+    :manifest_sha256, :manifest_json, NULL, :started_by, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6)
+)
+SQL);
+        $statement->execute([
+            'from_version' => $state['app_version'],
+            'target_version' => (string) $manifest['version'],
+            'commit_sha' => (string) $manifest['commit'],
+            'manifest_sha256' => hash('sha256', $rawManifest),
+            'manifest_json' => $rawManifest,
+            'started_by' => $adminId,
+        ]);
+        return (int) $this->connection->lastInsertId();
+    }
+
     /** @param array<string, mixed> $archive */
     public function markStaged(int $id, string $relativePath, array $archive): void
     {

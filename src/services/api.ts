@@ -271,6 +271,15 @@ export const api = {
     return mutate<StagedUpdate>('/admin/system/update/stage', 'POST', {})
   },
 
+  async installManualUpdate(file: File) {
+    const token = await ensureCsrf()
+    const form = new FormData()
+    form.append('update_archive', file)
+    return request<{ update_id: number; version: string; status: string; backup_id: number; installed_file_count: number; source: string }>('/admin/system/update/install-manual', {
+      method: 'POST', headers: { 'X-CSRF-Token': token }, body: form,
+    })
+  },
+
   installUpdate(updateId: number) {
     return mutate<{ update_id: number; version: string; status: string; backup_id: number; installed_file_count: number }>('/admin/system/update/install', 'POST', { update_id: updateId })
   },

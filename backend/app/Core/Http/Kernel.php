@@ -175,6 +175,7 @@ final class Kernel
         $this->router->post('/api/v1/admin/system/update/check', [$system, 'check']);
         $this->router->post('/api/v1/admin/system/update/stage', [$system, 'stage']);
         $this->router->post('/api/v1/admin/system/update/install', [$system, 'install']);
+        $this->router->post('/api/v1/admin/system/update/install-manual', [$system, 'installManual']);
         $this->router->post('/api/v1/admin/system/update/rollback', [$system, 'rollback']);
 
         $backups = new BackupController($this->config);

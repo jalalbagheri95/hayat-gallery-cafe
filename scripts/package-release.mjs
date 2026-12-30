@@ -117,7 +117,14 @@ try {
     install_archive: installArchive,
   }
   writeFileSync(join(outputDirectory, 'hayat-gallery-cafe.manifest.json'), JSON.stringify(manifest, null, 2) + '\n')
-  console.log(`Created install/update archives and manifest for ${tag}`)
+
+  // Manual packages embed the manifest and are not self-hashed; online packages
+  // retain the detached-signature + external SHA-256 verification flow.
+  const manualStage = join(temporaryRoot, 'manual-update')
+  cpSync(updateStage, manualStage, { recursive: true, dereference: false })
+  writeFileSync(join(manualStage, 'release-manifest.json'), JSON.stringify(manifest, null, 2) + '\n')
+  const manualArchive = makeArchive(manualStage, `hayat-gallery-cafe-manual-update-${tag}.zip`)
+  console.log(`Created install, online update, manual update and manifest for ${tag}`)
 } finally {
   rmSync(temporaryRoot, { recursive: true, force: true })
 }

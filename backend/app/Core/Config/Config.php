@@ -16,7 +16,7 @@ final class Config
         $values = [
             'app' => [
                 'name' => 'Hayat Gallery Cafe',
-                'version' => '1.2.6',
+                'version' => '1.2.7',
                 'environment' => self::environment('APP_ENV', 'production'),
                 'debug' => self::environment('APP_DEBUG', 'false') === 'true',
                 'timezone' => 'UTC',
