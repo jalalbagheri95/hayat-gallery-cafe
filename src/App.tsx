@@ -12,6 +12,25 @@ import type { AdminUser, BackupRecord, Category, DesignSettings, Language, MenuS
 import { defaultSettings, defaultDesign, mergeDesign, mergeMenuSettings, makeId, makeSnapshot } from './data'
 import { api, ApiError } from './services/api'
 import AdminLogsPanel from './components/AdminLogsPanel'
+import changelogText from '../CHANGELOG.md?raw'
+
+type ChangelogRelease = { version: string; date: string; changes: string[] }
+
+function parseChangelog(source: string): ChangelogRelease[] {
+  const releases: ChangelogRelease[] = []
+  const sections = source.split(/^##\s+/m).slice(1)
+  for (const section of sections) {
+    const [heading, ...body] = section.split(/\r?\n/)
+    const match = heading?.trim().match(/^(?:v)?([0-9]+\.[0-9]+\.[0-9]+)\s+-\s+(\d{4}-\d{2}-\d{2})$/)
+    if (!match) continue
+    const changes = body.map((line) => line.trim()).filter((line) => line.startsWith('- ')).map((line) => line.slice(2).trim()).filter(Boolean)
+    releases.push({ version: match[1], date: match[2], changes })
+  }
+  return releases
+}
+
+const changelogReleases = parseChangelog(changelogText)
+const formatReleaseDate = (value: string) => new Intl.DateTimeFormat('fa-IR', { dateStyle: 'long', timeZone: 'Asia/Tehran' }).format(new Date(`${value}T12:00:00+03:30`))
 
 const blankProduct = (sortOrder: number): Product => ({
   id: makeId(), category_id: null, name_fa: '', name_en: '', description_fa: '', description_en: '',
@@ -1550,6 +1569,14 @@ function SystemPanel({ status, updates, releases, latest, staged, busy, onCheck,
         <label className="btn btn-light system-manual-update-button"><Upload size={15}/>{manualUpdateName || 'انتخاب فایل ZIP دستی'}<input type="file" accept=".zip,application/zip" onChange={manualUpdateUpload} disabled={busy}/></label>
       </div>
       <div className="system-install-lock"><ShieldCheck size={18}/><div><strong>{status?.update_installation_ready ? 'نصب و بازیابی آماده اجرا هستند' : 'پیش‌نیازهای نصب کامل نیست'}</strong><p>{staged?.installation_note || status?.update_installation_note || 'نصب فقط پس از بررسی سازگاری و ایجاد بک‌آپ کامل انجام می‌شود.'}</p></div>{staged && <button className="btn btn-dark btn-small" onClick={onInstall} disabled={busy || !staged.installation_ready}>{busy ? 'در حال نصب...' : 'نصب نسخه'} <Download size={14}/></button>}</div>
+    </section>
+
+    <section className="panel-card system-changelog-card">
+      <div className="panel-heading"><div><h2>تاریخچه نسخه‌ها</h2><p>تغییرات و بهبودهای نسخه‌های منتشرشده برنامه</p></div><FileText size={19}/></div>
+      {changelogReleases.length === 0 ? <div className="empty-inline">هنوز تغییری در فایل CHANGELOG ثبت نشده است.</div> : <div className="system-changelog-list">{changelogReleases.map((release) => <details className="system-changelog-release" key={release.version}>
+        <summary><span className="system-changelog-version">v{release.version}</span><span className="system-changelog-date">{formatReleaseDate(release.date)}</span><ChevronDown size={17}/></summary>
+        <div className="system-changelog-details">{release.changes.length ? <ul>{release.changes.map((change, index) => <li key={`${release.version}-${index}`}>{change}</li>)}</ul> : <p>جزئیات این نسخه ثبت نشده است.</p>}</div>
+      </details>)}</div>}
     </section>
 
     <section className="panel-card system-history-card">
