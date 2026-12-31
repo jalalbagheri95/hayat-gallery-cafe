@@ -51,10 +51,21 @@ $removeTree = static function (string $directory) use (&$removeTree): void {
     @rmdir($directory);
 };
 $versionParts = explode('.', $releaseVersion);
-if (count($versionParts) !== 3 || !ctype_digit($versionParts[0]) || !ctype_digit($versionParts[1]) || !ctype_digit($versionParts[2]) || (int) $versionParts[2] < 1) {
-    throw new RuntimeException('Update integration tests require a stable patch release version.');
+if (count($versionParts) !== 3 || !ctype_digit($versionParts[0]) || !ctype_digit($versionParts[1]) || !ctype_digit($versionParts[2])) {
+    throw new RuntimeException('Update integration tests require a stable semantic version.');
 }
-$previousVersion = $versionParts[0] . '.' . $versionParts[1] . '.' . ((int) $versionParts[2] - 1);
+$majorVersion = (int) $versionParts[0];
+$minorVersion = (int) $versionParts[1];
+$patchVersion = (int) $versionParts[2];
+if ($patchVersion > 0) {
+    $previousVersion = $majorVersion . '.' . $minorVersion . '.' . ($patchVersion - 1);
+} elseif ($minorVersion > 0) {
+    $previousVersion = $majorVersion . '.' . ($minorVersion - 1) . '.0';
+} elseif ($majorVersion > 0) {
+    $previousVersion = ($majorVersion - 1) . '.0.0';
+} else {
+    throw new RuntimeException('Update integration tests require a version greater than 0.0.0.');
+}
 $connection->prepare('UPDATE system_state SET app_version = :version WHERE id = 1')->execute(['version' => $previousVersion]);
 $connection->prepare("UPDATE system_releases SET version = :version WHERE source = 'initial'")->execute(['version' => $previousVersion]);
 $initialReleaseId = (int) $connection->query('SELECT id FROM system_releases ORDER BY id LIMIT 1')->fetchColumn();
