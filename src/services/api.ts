@@ -1,4 +1,5 @@
 import type { AdminUser, BackupRecord, Category, MenuSettings, MenuSnapshot, Product, ReleaseHistoryItem, Revision, StagedUpdate, SystemStatus, UpdateCheck, UpdateHistoryItem, UploadedMedia } from '../types'
+import { demoRequest } from './demo'
 
 type ApiEnvelope<T> = {
   data: T
@@ -27,9 +28,11 @@ export type LogFileInfo = {
 export type LogFileContent = LogFileInfo & { content: string }
 
 const API_ROOT = '/api/v1'
+export const DEMO_MODE = import.meta.env.VITE_DEMO_MODE === 'true'
 let csrfToken = ''
 
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+  if (DEMO_MODE) return demoRequest<T>(path, options)
   const headers = new Headers(options.headers)
   headers.set('Accept', 'application/json')
   const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData

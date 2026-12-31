@@ -2447,3 +2447,5 @@ button{color:inherit}
 .system-changelog-details li,.system-changelog-details p{font-size:12px;line-height:1.9;color:var(--muted,#666)}
 .system-changelog-details p{margin:0}
 @media(prefers-reduced-motion:reduce){.system-changelog-release>summary>svg{transition:none}}
+.demo-mode-banner{position:relative;display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;width:100%;box-sizing:border-box;padding:9px 18px;background:#263b2c;color:#f7f7f1;font-size:12px}.demo-mode-banner strong{font-size:13px}.demo-mode-chip{padding:3px 8px;border:1px solid #ffffff55;border-radius:20px;font-size:10px}
+.demo-public-banner{position:relative;display:block;width:100%;box-sizing:border-box;padding:7px 14px;text-align:center;background:#263b2c;color:#f7f7f1;font-size:11px}

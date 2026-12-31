@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { AlertCircle, Download, FileText, RefreshCw, Trash2 } from 'lucide-react'
-import { api, type LogFileContent, type LogFileInfo } from '../services/api'
+import { api, DEMO_MODE, type LogFileContent, type LogFileInfo } from '../services/api'
 
 const labels: Record<string, string> = {
   'app.log': 'گزارش برنامه',
@@ -93,12 +93,12 @@ export default function AdminLogsPanel() {
       <div className="logs-toolbar">
         <div><strong>{labels[entry.file] || entry.file}</strong><small>{formatBytes(entry.size)} · {entry.modified_at ? new Date(entry.modified_at * 1000).toLocaleString('fa-IR') : 'بدون تاریخ'}</small></div>
         <div className="logs-actions">
-          <a className="btn btn-light btn-small" href={api.logDownloadUrl(entry.file)}><Download size={14}/> دریافت فایل</a>
+          {!DEMO_MODE && <a className="btn btn-light btn-small" href={api.logDownloadUrl(entry.file)}><Download size={14}/> دریافت فایل</a>}
           {['app.log', 'php-error.log'].includes(entry.file) && <button className="btn btn-light btn-small logs-clear-button" onClick={() => void clearCurrent()} disabled={busy}><Trash2 size={14}/> پاک‌سازی</button>}
         </div>
       </div>
       <pre className="logs-content" dir="ltr">{busy ? 'در حال دریافت گزارش...' : entry.content || 'گزارشی در این فایل ثبت نشده است.'}</pre>
-      <p className="logs-footnote">حداکثر ۳۰۰ سطر پایانی نمایش داده می‌شود. فایل اصلی برای دانلود کامل در دسترس است. فایل‌ها پس از رسیدن به ۵ مگابایت به‌صورت خودکار آرشیو می‌شوند.</p>
+      <p className="logs-footnote">{DEMO_MODE ? 'این گزارش نمونه است و به فایل‌های لاگ واقعی یا سرور متصل نیست.' : 'حداکثر ۳۰۰ سطر پایانی نمایش داده می‌شود. فایل اصلی برای دانلود کامل در دسترس است. فایل‌ها پس از رسیدن به ۵ مگابایت به‌صورت خودکار آرشیو می‌شوند.'}</p>
     </>}
   </section>
 }

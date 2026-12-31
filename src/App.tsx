@@ -10,7 +10,8 @@ import {
 } from 'lucide-react'
 import type { AdminUser, BackupRecord, Category, DesignSettings, Language, MenuSettings, MenuSnapshot, Product, ReleaseHistoryItem, Revision, StagedUpdate, SystemStatus, UpdateCheck, UpdateHistoryItem, UploadedMedia, Variant } from './types'
 import { defaultSettings, defaultDesign, mergeDesign, mergeMenuSettings, makeId, makeSnapshot } from './data'
-import { api, ApiError } from './services/api'
+import { api, ApiError, DEMO_MODE } from './services/api'
+import { demoAdmin } from './services/demo'
 import AdminLogsPanel from './components/AdminLogsPanel'
 import changelogText from '../CHANGELOG.md?raw'
 
@@ -238,6 +239,7 @@ function usePageCanvas(designInput: DesignSettings, theme: 'light' | 'dark') {
 function usePublicTheme(designInput: DesignSettings) {
   const design = mergeDesign(designInput)
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+    if (DEMO_MODE) return design.defaultTheme
     try {
       const saved = localStorage.getItem('hayat-public-theme')
       if (design.allowThemeToggle && (saved === 'light' || saved === 'dark')) return saved
@@ -245,6 +247,7 @@ function usePublicTheme(designInput: DesignSettings) {
     return design.defaultTheme
   })
   useEffect(() => {
+    if (DEMO_MODE) return
     let saved: string | null = null
     try { saved = localStorage.getItem('hayat-public-theme') } catch { /* storage may be disabled */ }
     if (!design.allowThemeToggle || (saved !== 'light' && saved !== 'dark')) setTheme(design.defaultTheme)
@@ -253,7 +256,7 @@ function usePublicTheme(designInput: DesignSettings) {
     if (!design.allowThemeToggle) return
     setTheme((current) => {
       const next = current === 'dark' ? 'light' : 'dark'
-      try { localStorage.setItem('hayat-public-theme', next) } catch { /* theme still changes for this page */ }
+      if (!DEMO_MODE) try { localStorage.setItem('hayat-public-theme', next) } catch { /* theme still changes for this page */ }
       return next
     })
   }
@@ -297,12 +300,13 @@ function ThemeButton({ theme, onToggle, enabled, language }: { theme: 'light' | 
 function App() {
   const [view, setView] = useState<'home' | 'menu' | 'admin' | 'preview'>(routeFromHash)
   const [language, setLanguageState] = useState<Language>(() => {
+    if (DEMO_MODE) return 'fa'
     try { const saved = localStorage.getItem('hayat-language'); if (saved === 'fa' || saved === 'en') return saved } catch { /* storage may be disabled */ }
     return 'fa'
   })
   const setLanguage = (value: Language) => {
     setLanguageState(value)
-    try { localStorage.setItem('hayat-language', value) } catch { /* language still changes for this session */ }
+    if (!DEMO_MODE) try { localStorage.setItem('hayat-language', value) } catch { /* language still changes for this session */ }
   }
   const [categories, setCategories] = useState<Category[]>([])
   const [products, setProducts] = useState<Product[]>([])
@@ -386,6 +390,7 @@ function App() {
 
   useEffect(() => {
     if (!publicSnapshot?.settings?.default_language) return
+    if (DEMO_MODE) return
     try { if (localStorage.getItem('hayat-language') === 'fa' || localStorage.getItem('hayat-language') === 'en') return } catch { /* use the published default when storage is unavailable */ }
     setLanguage(publicSnapshot.settings.default_language)
   }, [publicSnapshot?.settings?.default_language])
@@ -399,6 +404,24 @@ function App() {
   useEffect(() => {
     let cancelled = false
     const boot = async () => {
+      if (DEMO_MODE) {
+        try {
+          const snapshot = await refreshPublic()
+          if (cancelled) return
+          if (snapshot) {
+            const demoSettings = mergeMenuSettings(snapshot.settings)
+            setSettings(demoSettings)
+            setSettingsDraft(demoSettings)
+          }
+          setSession(demoAdmin)
+          await loadAdminData()
+        } catch (error) {
+          if (!cancelled) setCloudError(error instanceof Error ? error.message : 'راه‌اندازی نسخه نمایشی ناموفق بود.')
+        } finally {
+          if (!cancelled) setLoading(false)
+        }
+        return
+      }
       try {
         await refreshPublic()
       } catch (error) {
@@ -849,6 +872,11 @@ function App() {
   }
 
   const signOut = async () => {
+    if (DEMO_MODE) {
+      setView('home')
+      window.location.hash = '#/home'
+      return
+    }
     try {
       await api.logout()
       setSession(null)
@@ -900,6 +928,7 @@ function App() {
       return <div className="login-wrap"><div className="login-card"><div className="login-icon"><ShieldCheck/></div><h1>دسترسی پنل مدیریت</h1><p className="muted">ورود انجام شده، اما دریافت اطلاعات پنل با خطا روبه‌رو شد.</p><div className="error-box">{cloudError}</div><button className="btn btn-dark full" onClick={signOut}>خروج و بازگشت</button></div></div>
     }
     return <AdminScreen
+      demoMode={DEMO_MODE}
       categories={categories} products={products} settings={settings} settingsDraft={settingsDraft} setSettingsDraft={setSettingsDraft} revisions={revisions}
       session={session} onUpdateAdminProfile={updateAdminProfile} onChangeAdminPassword={changeAdminPassword} onCreateAdmin={createAdmin}
       activeTab={adminTab} setActiveTab={setAdminTab} onOpenMenu={openMenu} onOpenHome={openHome} onPreview={openPreview}
@@ -921,17 +950,17 @@ function App() {
     ? (previewSnapshot || makeSnapshot(settings, categories, products))
     : publicSnapshot
 
-  if (view === 'home') return <HomePage
+  if (view === 'home') return <>{DEMO_MODE && <div className="demo-public-banner">نسخه نمایشی · اطلاعات و تغییرات آزمایشی هستند و ذخیره نمی‌شوند</div>}<HomePage
     snapshot={displaySnapshot} language={language} setLanguage={setLanguage}
     onOpenMenu={openMenu} onOpenAdmin={openAdmin} notice={notice}
-  />
+  /></>
 
-  return <PublicMenu
+  return <>{DEMO_MODE && <div className="demo-public-banner">نسخه نمایشی · اطلاعات و تغییرات آزمایشی هستند و ذخیره نمی‌شوند</div>}<PublicMenu
     snapshot={displaySnapshot} language={language} setLanguage={setLanguage}
     selectedCategory={selectedCategory} setSelectedCategory={setSelectedCategory} onOpenAdmin={openAdmin} onOpenHome={openHome}
     preview={view === 'preview'} onExitPreview={openAdmin}
     selectedProduct={selectedProduct} setSelectedProduct={setSelectedProduct} notice={notice}
-  />
+  /></>
 }
 
 function LoginScreen({ email, password, setEmail, setPassword, onSubmit, busy, error }: {
@@ -1289,10 +1318,12 @@ function CategoryIcon({ name }: { name: string }) {
 
 function defaultProductImage(product: Product) {
   const key = `${product.name_fa || ''} ${product.name_en || ''} ${product.category_id || ''}`.toLocaleLowerCase()
-  if (/dessert|cake|sweet|کیک|شیرین|دسر|کوکی/.test(key)) return '/brand/editorial/cheesecake.webp'
-  if (/cold|iced|سرد|آیس|یخ/.test(key)) return '/brand/editorial/iced-latte.webp'
-  if (/breakfast|صبحانه|croissant|نان/.test(key)) return '/brand/editorial/breakfast.webp'
-  return '/brand/editorial/espresso.webp'
+  const base = DEMO_MODE ? import.meta.env.BASE_URL : '/'
+  if (DEMO_MODE) return `${base}brand/gallery-coffee.webp`
+  if (/dessert|cake|sweet|کیک|شیرین|دسر|کوکی/.test(key)) return `${base}brand/editorial/cheesecake.webp`
+  if (/cold|iced|سرد|آیس|یخ/.test(key)) return `${base}brand/editorial/iced-latte.webp`
+  if (/breakfast|صبحانه|croissant|نان/.test(key)) return `${base}brand/editorial/breakfast.webp`
+  return `${base}brand/editorial/espresso.webp`
 }
 
 function ProductArtwork({ product, language, large = false }: { product: Product; language: Language; large?: boolean }) {
@@ -1337,6 +1368,7 @@ function ProductDetailModal({ product, settings, language, onClose }: { product:
 }
 
 type AdminProps = {
+  demoMode: boolean;
   categories: Category[]; products: Product[]; settings: MenuSettings; settingsDraft: MenuSettings; setSettingsDraft: (v: MenuSettings) => void; revisions: Revision[];
   session: AdminUser | null; onUpdateAdminProfile: (email: string, displayName: string, currentPassword: string) => Promise<void>; onChangeAdminPassword: (currentPassword: string, newPassword: string) => Promise<void>; onCreateAdmin: (email: string, displayName: string, password: string) => Promise<void>;
   activeTab: 'overview' | 'products' | 'categories' | 'design' | 'settings' | 'history' | 'system' | 'logs';
@@ -1400,7 +1432,7 @@ function AdminScreen(props: AdminProps) {
         {nav.map((item) => <button key={item.id} title={item.label} className={activeTab === item.id ? 'active' : ''} onClick={() => setActiveTab(item.id)}><item.icon size={17}/><span>{item.label}</span>{activeTab === item.id && <i/>}</button>)}
       </nav>
       <div className="sidebar-bottom">
-        <div className="sidebar-status"><span className="status-dot"/><div><strong>اتصال سرور فعال</strong><small>PHP API · MariaDB</small></div></div>
+        <div className="sidebar-status"><span className="status-dot"/><div><strong>{props.demoMode ? 'محیط نمایشی فعال' : 'اتصال سرور فعال'}</strong><small>{props.demoMode ? 'Local demo data · No backend' : 'PHP API · MariaDB'}</small></div></div>
         <button className="sidebar-back" onClick={onOpenHome}><ExternalLink size={16}/> مشاهده صفحه اصلی</button>
         <button className="sidebar-back" onClick={onOpenMenu}><Coffee size={16}/> مشاهده منو</button>
         <button className="sidebar-back" onClick={onSignOut}><LogOut size={16}/> خروج از پنل</button>
@@ -1408,6 +1440,7 @@ function AdminScreen(props: AdminProps) {
     </aside>
 
     <main className="admin-main">
+      {props.demoMode && <div className="demo-mode-banner"><strong>نسخه نمایشی</strong><span>تغییرات فقط در حافظه این نشست اعمال می‌شوند و پس از بارگذاری مجدد پاک خواهند شد.</span><span className="demo-mode-chip">بدون اتصال به سرور</span></div>}
       <header className="admin-topbar">
         <div className="admin-breadcrumb"><span>پنل مدیریت</span><ChevronLeft size={14}/><strong>{titleMap[activeTab][0]}</strong></div>
         <div className="admin-top-actions">
@@ -1571,14 +1604,6 @@ function SystemPanel({ status, updates, releases, latest, staged, busy, onCheck,
       <div className="system-install-lock"><ShieldCheck size={18}/><div><strong>{status?.update_installation_ready ? 'نصب و بازیابی آماده اجرا هستند' : 'پیش‌نیازهای نصب کامل نیست'}</strong><p>{staged?.installation_note || status?.update_installation_note || 'نصب فقط پس از بررسی سازگاری و ایجاد بک‌آپ کامل انجام می‌شود.'}</p></div>{staged && <button className="btn btn-dark btn-small" onClick={onInstall} disabled={busy || !staged.installation_ready}>{busy ? 'در حال نصب...' : 'نصب نسخه'} <Download size={14}/></button>}</div>
     </section>
 
-    <section className="panel-card system-changelog-card">
-      <div className="panel-heading"><div><h2>تاریخچه نسخه‌ها</h2><p>تغییرات و بهبودهای نسخه‌های منتشرشده برنامه</p></div><FileText size={19}/></div>
-      {changelogReleases.length === 0 ? <div className="empty-inline">هنوز تغییری در فایل CHANGELOG ثبت نشده است.</div> : <div className="system-changelog-list">{changelogReleases.map((release) => <details className="system-changelog-release" key={release.version}>
-        <summary><span className="system-changelog-version">v{release.version}</span><span className="system-changelog-date">{formatReleaseDate(release.date)}</span><ChevronDown size={17}/></summary>
-        <div className="system-changelog-details">{release.changes.length ? <ul>{release.changes.map((change, index) => <li key={`${release.version}-${index}`}>{change}</li>)}</ul> : <p>جزئیات این نسخه ثبت نشده است.</p>}</div>
-      </details>)}</div>}
-    </section>
-
     <section className="panel-card system-history-card">
       <div className="panel-heading"><div><h2>تاریخچه بررسی و دریافت</h2><p>عملیات Update ثبت‌شده در این نصب</p></div><History size={19}/></div>
       {updates.length === 0 ? <div className="empty-inline">هنوز عملیات به‌روزرسانی ثبت نشده است.</div> : <div className="table-wrap"><table className="admin-table"><thead><tr><th>نسخه مقصد</th><th>وضعیت</th><th>مرحله</th><th>زمان</th></tr></thead><tbody>{updates.map((item) => <tr key={item.id}><td><strong>v{item.target_version}</strong><small>از v{item.from_version}</small></td><td><span className={`status-pill ${item.status === 'staged' || item.status === 'installed' ? 'active' : item.status === 'failed' || item.status === 'incompatible' ? 'inactive' : ''}`}>{statusLabels[item.status] || item.status}</span></td><td>{item.stage || '—'}</td><td>{new Date(item.created_at).toLocaleString('fa-IR')}</td></tr>)}</tbody></table></div>}
@@ -1617,10 +1642,18 @@ function SystemPanel({ status, updates, releases, latest, staged, busy, onCheck,
           <td><span className={`status-pill ${backup.status === 'ready' || backup.status === 'restored' ? 'active' : backup.status === 'failed' ? 'inactive' : ''}`}>{backupStatusLabels[backup.status]}</span></td>
           <td>{formatBytes(backup.total_bytes)}</td>
           <td>{new Date(backup.created_at).toLocaleString('fa-IR')}</td>
-          <td><div className="row-actions">{downloadable && <a className="icon-button" href={api.backupDownloadUrl(backup.id)} title="دانلود بک‌آپ"><Download size={14}/></a>}{restorable && <button className="btn btn-light btn-small" onClick={() => restoreStored(backup)} disabled={backupBusy}><RotateCcw size={13}/> بازیابی</button>}</div></td>
+          <td><div className="row-actions">{downloadable && !DEMO_MODE && <a className="icon-button" href={api.backupDownloadUrl(backup.id)} title="دانلود بک‌آپ"><Download size={14}/></a>}{restorable && <button className="btn btn-light btn-small" onClick={() => restoreStored(backup)} disabled={backupBusy}><RotateCcw size={13}/> بازیابی</button>}</div></td>
         </tr>
       })}</tbody></table></div>}
       <p className="backup-security-note">بک‌آپ‌های خودکار Update با کلید داخلی سرور رمزگذاری می‌شوند و برای دانلود دستی ارائه نمی‌شوند. بک‌آپ‌های دستی با رمز انتخابی شما رمزگذاری می‌شوند.</p>
+    </section>
+
+    <section className="panel-card system-changelog-card">
+      <div className="panel-heading"><div><h2>تاریخچه نسخه‌ها</h2><p>تغییرات و بهبودهای نسخه‌های منتشرشده برنامه</p></div><FileText size={19}/></div>
+      {changelogReleases.length === 0 ? <div className="empty-inline">هنوز تغییری در فایل CHANGELOG ثبت نشده است.</div> : <div className="system-changelog-list">{changelogReleases.map((release) => <details className="system-changelog-release" key={release.version}>
+        <summary><span className="system-changelog-version">v{release.version}</span><span className="system-changelog-date">{formatReleaseDate(release.date)}</span><ChevronDown size={17}/></summary>
+        <div className="system-changelog-details">{release.changes.length ? <ul>{release.changes.map((change, index) => <li key={`${release.version}-${index}`}>{change}</li>)}</ul> : <p>جزئیات این نسخه ثبت نشده است.</p>}</div>
+      </details>)}</div>}
     </section>
   </div>
 }

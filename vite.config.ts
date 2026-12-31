@@ -13,6 +13,7 @@ export default defineConfig(({ mode }) => {
   }
 
   return {
+    base: env.VITE_DEMO_MODE === 'true' ? '/hayat-gallery-cafe/' : '/',
     plugins: [react()],
     server: { host: true, proxy },
     preview: { proxy },
