@@ -1,5 +1,7 @@
 # Hayat Gallery Café
 
+**Current version: `v1.3.0`**
+
 **A bilingual, brand-led café website with an independent online menu and an administrative dashboard.**
 
 <p align="center">
@@ -12,8 +14,8 @@
 </p>
 
 [![Deploy demo](https://github.com/jalalbagheri95/hayat-gallery-cafe/actions/workflows/demo-pages.yml/badge.svg)](https://github.com/jalalbagheri95/hayat-gallery-cafe/actions/workflows/demo-pages.yml)
-[![Build release](https://github.com/jalalbagheri95/hayat-gallery-cafe/actions/workflows/release.yml/badge.svg)](https://github.com/jalalbagheri95/hayat-gallery-cafe/actions/workflows/release.yml)
-[![Latest release](https://img.shields.io/github/v/release/jalalbagheri95/hayat-gallery-cafe)](https://github.com/jalalbagheri95/hayat-gallery-cafe/releases/latest)
+[![Build release](https://github.com/jalalbagheri95/hayat-gallery-cafe/actions/workflows/release.yml/badge.svg?branch=v1.3.0)](https://github.com/jalalbagheri95/hayat-gallery-cafe/actions/runs/53028591911)
+[![Latest release](https://img.shields.io/badge/release-v1.3.0-blue)](https://github.com/jalalbagheri95/hayat-gallery-cafe/releases/tag/v1.3.0)
 
 ## Overview
 

@@ -1,5 +1,7 @@
 # کافه گالری حیاط حیات — نسخه 1.3.0
 
+وضعیت ساخت نسخه انتشار: [موفق](https://github.com/jalalbagheri95/hayat-gallery-cafe/actions/runs/53028591911) · [آخرین نسخه](https://github.com/jalalbagheri95/hayat-gallery-cafe/releases/tag/v1.3.0)
+
 **[دمو و پیش‌نمایش آنلاین](https://jalalbagheri95.github.io/hayat-gallery-cafe/)** · **[پیش‌نمایش صفحه اصلی](https://jalalbagheri95.github.io/hayat-gallery-cafe/#/home)** · **[پیش‌نمایش منوی آنلاین](https://jalalbagheri95.github.io/hayat-gallery-cafe/#/menu)** · **[آخرین انتشار](https://github.com/jalalbagheri95/hayat-gallery-cafe/releases/latest)** · **[تاریخچه تغییرات](CHANGELOG.md)** · **[راهنمای مشارکت](CONTRIBUTING.md)**
 
 **مجوز نرم‌افزار:** [GNU AGPL v3.0-only](LICENSE) · شناسه SPDX: `AGPL-3.0-only`
@@ -91,8 +93,8 @@ npm run preview
 Workflow فایل `.github/workflows/release.yml` فقط با Push یک تگ نسخه با پیشوند `v` اجرا می‌شود؛ برای مثال:
 
 ```bash
-git tag v1.2.6
-git push origin v1.2.6
+git tag vX.Y.Z
+git push origin vX.Y.Z
 ```
 
 تگ باید به کامیتی اشاره کند که در شاخه `main` قرار دارد؛ Workflow این موضوع را بررسی می‌کند. پس از Build، بررسی PHP، تست‌های Backend، تست API و تست یکپارچه Backup/Restore، دو بسته `install` و `update`، فایل Manifest و امضای دیجیتال آن به GitHub Release اضافه می‌شوند. بسته نصب ساختار کامل قابل استقرار در `public_html` را دارد؛ بسته Update فقط فایل‌های مجاز برنامه و Migrationها را جایگزین می‌کند و `uploads/`، `storage/` و `config/local.php` را دست‌نخورده نگه می‌دارد.
