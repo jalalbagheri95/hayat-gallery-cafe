@@ -1,4 +1,8 @@
-# کافه گالری حیاط حیات — نسخه 1.2.6
+# کافه گالری حیاط حیات — نسخه 1.3.0
+
+**[دمو و پیش‌نمایش آنلاین](https://jalalbagheri95.github.io/hayat-gallery-cafe/)** · **[پیش‌نمایش صفحه اصلی](https://jalalbagheri95.github.io/hayat-gallery-cafe/#/home)** · **[پیش‌نمایش منوی آنلاین](https://jalalbagheri95.github.io/hayat-gallery-cafe/#/menu)** · **[آخرین انتشار](https://github.com/jalalbagheri95/hayat-gallery-cafe/releases/latest)** · **[تاریخچه تغییرات](CHANGELOG.md)** · **[راهنمای مشارکت](CONTRIBUTING.md)**
+
+**مجوز نرم‌افزار:** [GNU AGPL v3.0-only](LICENSE) · شناسه SPDX: `AGPL-3.0-only`
 
 این پروژه یک وب‌سایت برند و تجربه‌محور است که منوی آنلاین یکی از مسیرهای اصلی آن محسوب می‌شود.
 

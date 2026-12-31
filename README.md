@@ -1,128 +1,150 @@
-# Hayat Gallery Café — Version 1.2.3
+# Hayat Gallery Café
 
-A bilingual, brand-led café website with an independent online menu and an admin dashboard.
+**A bilingual, brand-led café website with an independent online menu and an administrative dashboard.**
 
-## Site structure
-- Cinematic home page with hero image/video, slideshow and restrained brand grid.
-- Combined story-and-experience section with a compact three-image gallery positioned left of the copy on desktop.
-- Concise menu feature with a full-width animated grid backdrop.
-- Compact footer linking to Home, Gallery and Menu.
-- Independent menu with a sticky horizontal category rail and editorial product cards on desktop.
-- Mobile menu with a single-column product list, image, name, description and price.
-- Direct QR entry to `/#/menu`.
+<p align="center">
+  <a href="https://jalalbagheri95.github.io/hayat-gallery-cafe/">Live preview &amp; interactive demo</a> ·
+  <a href="https://jalalbagheri95.github.io/hayat-gallery-cafe/#/home">Website preview</a> ·
+  <a href="https://jalalbagheri95.github.io/hayat-gallery-cafe/#/menu">Online menu preview</a> ·
+  <a href="https://github.com/jalalbagheri95/hayat-gallery-cafe/releases/latest">Latest release</a> ·
+  <a href="CHANGELOG.md">Changelog</a> ·
+  <a href="README.fa.md">راهنمای فارسی</a>
+</p>
 
-The duplicate “A closer look” section and the “Visit” section were removed from the home page and navigation.
+[![Deploy demo](https://github.com/jalalbagheri95/hayat-gallery-cafe/actions/workflows/demo-pages.yml/badge.svg)](https://github.com/jalalbagheri95/hayat-gallery-cafe/actions/workflows/demo-pages.yml)
+[![Build release](https://github.com/jalalbagheri95/hayat-gallery-cafe/actions/workflows/release.yml/badge.svg)](https://github.com/jalalbagheri95/hayat-gallery-cafe/actions/workflows/release.yml)
+[![Latest release](https://img.shields.io/github/v/release/jalalbagheri95/hayat-gallery-cafe)](https://github.com/jalalbagheri95/hayat-gallery-cafe/releases/latest)
 
-## Quick preview
-Open `START-HERE.fa.html` or these standalone previews:
-- `design-preview/homepage.html`
-- `design-preview/menu.html`
-- `design-preview/mobile-home-test.html`
-- `design-preview/mobile-test.html`
+## Overview
 
-## Run the interactive app
-Requires Node.js 20.19 or newer:
+Hayat Gallery Café combines a visual café website, a QR-friendly online menu, and a self-hosted admin panel. The public website supports Persian and English. Administrators manage menu content, media, visual settings and publishing from the dashboard.
+
+## Preview and live demo
+
+- **[Open the demo](https://jalalbagheri95.github.io/hayat-gallery-cafe/)** — explore the complete interactive application without an account.
+- **[Preview the public website](https://jalalbagheri95.github.io/hayat-gallery-cafe/#/home)** — open the home page directly.
+- **[Preview the online menu](https://jalalbagheri95.github.io/hayat-gallery-cafe/#/menu)** — open the menu directly.
+
+No account, PHP runtime or database is required. The demo uses the same frontend as the application with an in-memory API simulator. Admin actions are illustrative only: changes are not persisted and disappear when the page is refreshed. Real update installation, rollback, backup downloads and log downloads are disabled. See [DEMO.md](DEMO.md) for details.
+
+## Main features
+
+- Bilingual public website with home, gallery and menu views.
+- Independent, mobile-friendly menu with categories and product details, suitable for QR entry.
+- Admin dashboard for categories, products, prices, availability and media.
+- Visual settings for themes, typography and layout.
+- Draft and publish workflow with revision history.
+- PHP API with server-side authentication, authorization and CSRF protection.
+- Signed software updates, rollback and encrypted full backups.
+- Local application and PHP error logs.
+
+## Technology
+
+| Layer | Technology |
+|---|---|
+| Frontend | React 19, TypeScript, Vite 7 |
+| Backend | PHP 8.3+, PDO |
+| Database | MariaDB 10.6+ or MySQL 8.0.16+ |
+| Routing/API | React hash routes and same-origin `/api/v1` PHP API |
+| Deployment | cPanel-compatible hosting; GitHub Actions for releases and demo |
+
+## Requirements
+
+For frontend development:
+- Node.js 20.19 or newer
+- npm
+
+For a complete local installation:
+- PHP 8.3 or newer
+- MariaDB 10.6 or newer, or MySQL 8.0.16 or newer
+- PHP extensions required by the backend: PDO MySQL, ZipArchive, Fileinfo and Mbstring
+
+## Quick start: frontend only
 
 ```bash
-npm install
+npm ci
 npm run dev
 ```
 
-After the first install, keep the generated `package-lock.json` and use `npm ci` for repeatable installs. To expose the dev server on your local network:
+Vite prints the local development URL. The main routes are:
+
+- `/#/home` — public home page
+- `/#/gallery` — gallery
+- `/#/menu` — online menu
+- `/#/admin` — admin dashboard (requires the backend for real data and authentication)
+
+## Run the complete application locally
+
+1. Create a development database and database user.
+2. Copy `backend/config/application.example.php` to `backend/config/local.php` and configure the connection.
+3. Create the backup machine key, run migrations and create the first administrator:
+
+   ```bash
+   php backend/bin/create-backup-key.php
+   php backend/bin/migrate.php
+   php backend/bin/create-admin.php
+   ```
+
+4. Start the PHP API:
+
+   ```bash
+   php -S 127.0.0.1:8080 backend/public/api/index.php
+   ```
+
+5. In another terminal, configure the local API proxy and start Vite:
+
+   ```bash
+   cp .env.example .env.local
+   npm run dev
+   ```
+
+`API_PROXY_TARGET` is a development-only proxy setting. Database credentials belong only in `backend/config/local.php`; never put them in frontend environment variables or commit them. A fresh installation has no public menu content until an administrator creates and publishes it.
+
+## Demo development
+
+Run the isolated demo locally:
 
 ```bash
-npm run dev -- --host 0.0.0.0
+VITE_DEMO_MODE=true npm run dev
 ```
 
-Vite prints the local URL. Main routes:
-- `http://localhost:5173/#/home`
-- `http://localhost:5173/#/menu`
-- `http://localhost:5173/#/admin`
-
-### Run the full local stack
-The interactive application requires PHP 8.3+ and MariaDB 10.6+. React calls the same-origin `/api/v1` API; menu data and administrator sessions are not stored in browser `localStorage`.
-
-1. Create a MariaDB database and a development database user.
-2. Copy `backend/config/application.example.php` to `backend/config/local.php` and configure the database connection.
-3. Create the machine key for automatic update/restore snapshots, then apply migrations and create the first administrator:
+Build the demo:
 
 ```bash
-php backend/bin/create-backup-key.php
-php backend/bin/migrate.php
-php backend/bin/create-admin.php
+VITE_DEMO_MODE=true npm run build
 ```
 
-4. Start the local PHP API:
+Every push to `main` triggers [the GitHub Pages workflow](.github/workflows/demo-pages.yml). The normal production build continues to use the PHP API. The demo build does not.
 
-```bash
-php -S 127.0.0.1:8080 backend/public/api/index.php
-```
+## Releases
 
-5. In another terminal, configure the Vite proxy and start React:
+Official install and update packages are generated by [the release workflow](.github/workflows/release.yml) when a version tag such as `v1.3.0` is pushed. The tag must point to a commit reachable from `main`.
 
-```bash
-cp .env.example .env.local
-npm run dev
-```
+The workflow runs frontend build, PHP validation, backend tests, disposable MariaDB integration tests, backup/restore tests and signed update/rollback tests before publishing the release assets. Release signing requires the GitHub Actions secret `RELEASE_SIGNING_PRIVATE_KEY`. The private signing key must never be committed or included in a package; the trusted public key is stored at `backend/config/release-public.pem`.
 
-`API_PROXY_TARGET` is only the local development proxy target and is not exposed to browser code. On the host, React and PHP API are served from the same domain under `public_html`.
+See [GitHub Releases](https://github.com/jalalbagheri95/hayat-gallery-cafe/releases) for install and update packages.
 
-On a fresh installation, the public menu remains empty until an administrator creates content and publishes the first snapshot.
-
-Build and preview:
+## Validation
 
 ```bash
 npm run build
-npm run preview
+npm run test:backend
 ```
 
-### Automated GitHub Releases
+The integration tests require a disposable test database. Never point test commands at a production database. The release workflow provisions its own disposable MariaDB service for integration testing.
 
-The `.github/workflows/release.yml` workflow runs only when a version tag prefixed with `v` is pushed, for example:
+## Project documentation
 
-```bash
-git tag v1.2.4
-git push origin v1.2.4
-```
+- [Changelog](CHANGELOG.md) — release history and notable changes.
+- [Demo guide](DEMO.md) — demo architecture, limitations and deployment.
+- [Persian README](README.fa.md) — راهنمای فارسی پروژه.
+- [Beta installation and test guide](BETA-INSTALL-AND-TEST.fa.md) — راهنمای نصب و پذیرش نسخه آزمایشی.
+- [Contributing](CONTRIBUTING.md) — contribution and development rules.
 
-The tag must point to a commit reachable from `main`; the workflow checks this before building. After the frontend build, PHP lint, backend tests, API integration and full backup/restore integration tests pass, it creates an install package, an update package, a signed manifest and a detached signature. The install package contains the complete deployable layout for `public_html`. The update package is restricted to application files and migrations; it does not replace `uploads/`, `storage/` or `config/local.php`.
+## License
 
-Configure the GitHub Actions secret `RELEASE_SIGNING_PRIVATE_KEY` before publishing releases. The local private key is stored at `.local-secrets/release-private.pem` and must never be committed or included in an archive. With GitHub CLI:
+The project source code is licensed under the **GNU Affero General Public License v3.0 only (AGPL-3.0-only)**. See the [`LICENSE`](LICENSE) file for the complete license text.
 
-```bash
-gh secret set RELEASE_SIGNING_PRIVATE_KEY < .local-secrets/release-private.pem
-```
+AGPL-3.0 allows commercial use, modification and redistribution, subject to its conditions. In particular, if you modify the program and let users interact with that modified version over a network, you must offer those users the Corresponding Source of the version they are using under the license terms.
 
-The trusted public key is `backend/config/release-public.pem` and is bundled with the application. From the admin panel, a signed release can be checked, staged and installed. Before replacing files or running migrations, the updater creates a machine-encrypted full snapshot; a failed installation automatically restores both files and MariaDB. The release history retains the snapshots required for later rollback.
-
-Routes:
-- `/#/home`
-- `/#/menu`
-- `/#/admin`
-
-## Admin dashboard
-Includes product/category management, prices and availability, local media uploads, visual design settings, light/dark palettes, typography, layout, Draft, publishing and immutable revision history. The System panel also supports signed software updates, rollback, and complete site/database backups. Manual backups are encrypted as `.hpb` files using a passphrase; the server does not store that passphrase. The host-local database configuration and machine key are deliberately excluded from downloadable backups and preserved during restore.
-
-## Backend configuration
-The backend uses PHP 8.3+, PDO and MariaDB 10.6+. Database credentials belong only in `backend/config/local.php`; do not commit this file or include it in release archives. UI fonts are bundled locally through Fontsource, so the browser does not request Google Fonts. `supabase/schema.sql` is retained as historical reference only and is not used by the current application.
-
-## Version 1.2.0
-- Removed the duplicate “A closer look” and “Visit” sections and their navigation links.
-- Fixed configurable title line breaks. Newlines and textual `<br>` tags are rendered as actual line breaks without injecting HTML.
-- Improved text contrast in light and dark themes.
-- Added a restrained clay accent for typographic highlights while retaining the brand’s green palette.
-- Migrates only untouched legacy defaults and preserves user-customized design values.
-
-## Validation
-Run `npm run build` for the frontend and `php backend/tests/run.php` for backend foundation, security and API validation. MariaDB integration tests require a disposable test database. After building the release package and creating the local backup machine key, run `php backend/tests/run-api-integration.php`, `php backend/tests/run-backup-integration.php` and `php backend/tests/run-update-installation-integration.php` with `DB_*` environment variables pointing only to that test database.
-
-
-## Version 1.2.3 changes
-- The “Explore Hayat” hero control is a functional glass button that scrolls to the combined story/gallery section.
-- The Persian “View menu” CTA arrow points left.
-- Story and experience are combined; the gallery is a compact three-image composition.
-- The home menu feature uses shorter copy and a full-section, softly animated grid.
-- The static home preview has been updated to match the app.
-
-
-Version 1.2.3 fixes the hero controls and their click targets, makes the language switch fit the home header, adds an arrow/keyboard/swipe-enabled multi-image gallery lightbox, and replaces the oversized side-only menu intro tile with a compact full-width animated grid.
+Third-party components and assets may be distributed under their own licenses. For example, the font licenses are included in [`public/fonts/licenses/`](public/fonts/licenses/); those notices remain applicable and are not replaced by this project's license.

@@ -5,7 +5,7 @@ declare(strict_types=1);
 return [
     'app' => [
         'name' => 'Hayat Gallery Cafe',
-        'version' => '1.2.9',
+        'version' => '1.3.0',
         'environment' => 'production',
         'debug' => false,
         'timezone' => 'UTC',
