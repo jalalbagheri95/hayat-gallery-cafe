@@ -1251,7 +1251,7 @@ function PublicMenu({ snapshot, language, setLanguage, selectedCategory, setSele
       </div>}
     </section>
 
-    <footer className="menu-footer" data-reveal><div className="footer-rule"/><div className="footer-inner"><span>{displayTitle}</span><span>{rtl ? 'با عشق آماده شده' : 'MADE WITH CARE'}</span><span>© {new Date().getFullYear()}</span></div></footer>
+    <footer className="menu-footer"><div className="footer-rule"/><div className="footer-inner"><span>{displayTitle}</span><span>{rtl ? 'با عشق آماده شده' : 'MADE WITH CARE'}</span><span>© {new Date().getFullYear()}</span></div></footer>
 
     {selectedProduct && <ProductDetailModal product={selectedProduct} settings={settings} language={language} onClose={() => setSelectedProduct(null)}/>}
   </main>
@@ -1545,7 +1545,10 @@ function SystemPanel({ status, updates, releases, latest, staged, busy, onCheck,
         {latest.update_available && latest.compatible && <button className="btn btn-dark" onClick={onStage} disabled={busy}><Download size={15}/>{busy ? 'در حال دریافت...' : 'دریافت و اعتبارسنجی بسته'}</button>}
       </div>}
       {staged && <div className="system-staged-note"><CheckCircle2 size={17}/><div><strong>نسخه {staged.version} آماده استیج است.</strong><span>{staged.archive_path} · SHA-256: {staged.archive_sha256.slice(0, 16)}…</span></div></div>}
-      <div className="backup-form-block"><h3>نصب دستی بسته به‌روزرسانی</h3><p>یک فایل ZIP بسته دستی که شامل release-manifest.json باشد انتخاب کنید. امضای دیجیتال برای این مسیر لازم نیست؛ اعتبارسنجی ساختار، نسخه و سازگاری انجام می‌شود.</p><label className="btn btn-light backup-upload"><Upload size={15}/>{manualUpdateName || 'انتخاب فایل ZIP آپدیت'}<input type="file" accept=".zip,application/zip" onChange={manualUpdateUpload} disabled={busy}/></label></div>
+      <div className="system-manual-update" aria-labelledby="system-manual-update-title">
+        <div className="system-manual-update-copy"><div><Upload size={19}/><h3 id="system-manual-update-title">نصب دستی بسته به‌روزرسانی</h3></div><p>برای نصب آفلاین، فایل ZIP بسته دستی را انتخاب کنید. فایل باید شامل release-manifest.json باشد. پس از انتخاب، اعتبارسنجی نسخه، ساختار و سازگاری انجام می‌شود.</p></div>
+        <label className="btn btn-light system-manual-update-button"><Upload size={15}/>{manualUpdateName || 'انتخاب فایل ZIP دستی'}<input type="file" accept=".zip,application/zip" onChange={manualUpdateUpload} disabled={busy}/></label>
+      </div>
       <div className="system-install-lock"><ShieldCheck size={18}/><div><strong>{status?.update_installation_ready ? 'نصب و بازیابی آماده اجرا هستند' : 'پیش‌نیازهای نصب کامل نیست'}</strong><p>{staged?.installation_note || status?.update_installation_note || 'نصب فقط پس از بررسی سازگاری و ایجاد بک‌آپ کامل انجام می‌شود.'}</p></div>{staged && <button className="btn btn-dark btn-small" onClick={onInstall} disabled={busy || !staged.installation_ready}>{busy ? 'در حال نصب...' : 'نصب نسخه'} <Download size={14}/></button>}</div>
     </section>
 
